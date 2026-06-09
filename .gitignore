@@ -29,10 +29,10 @@ htmlcov/
 .streamlit/secrets.toml
 
 # Local data and generated artifacts
-data/
-local_data/
-artifacts/
-reports/
+/data/
+/local_data/
+/artifacts/
+/reports/
 
 # Editors and operating systems
 .idea/

@@ -6,4 +6,4 @@ def test_app_metadata_matches_package_constants() -> None:
 
     assert metadata.name == APP_NAME
     assert metadata.version == APP_VERSION
-    assert "skeleton" in metadata.summary.lower()
+    assert "data engine" in metadata.summary.lower()

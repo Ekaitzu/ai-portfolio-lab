@@ -1,16 +1,20 @@
 [project]
 name = "ai-portfolio-lab"
-version = "0.1.0"
+version = "0.2.0"
 description = "Educational Streamlit application for portfolio analysis experiments."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.2",
     "streamlit>=1.45",
+    "yfinance>=0.2.50",
 ]
 
 [dependency-groups]
 dev = [
     "mypy>=1.10",
+    "pandas-stubs>=2.2",
     "pytest>=8.2",
     "ruff>=0.5",
 ]

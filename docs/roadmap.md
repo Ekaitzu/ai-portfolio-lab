@@ -26,8 +26,14 @@
   realized weights, and transaction logs.
 - Clearly label artificial demo data when live data loading fails.
 
+## Version 0.5
+
+- Add a thin Streamlit Risk Dashboard over the latest backtest result.
+- Add tested risk helpers for drawdowns, worst periods, rolling metrics, stress
+  scenarios, exposure, and concentration.
+- Keep risk calculations in package modules rather than Streamlit pages.
+
 ## Later Versions
 
 - Add sample data workflows.
-- Add risk and performance visualizations.
 - Explore ML only after the baseline analysis layer is mature.

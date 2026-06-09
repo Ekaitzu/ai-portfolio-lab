@@ -6,7 +6,11 @@ from ai_portfolio_lab.data.cleaning import (
     clean_price_frame,
     validate_price_frame,
 )
-from ai_portfolio_lab.data.loaders import DEFAULT_ASSETS, download_price_history
+from ai_portfolio_lab.data.loaders import (
+    DEFAULT_ASSETS,
+    download_price_history,
+    load_price_history,
+)
 from ai_portfolio_lab.data.returns import (
     calculate_daily_returns,
     calculate_monthly_returns,
@@ -20,5 +24,6 @@ __all__ = [
     "calculate_monthly_returns",
     "clean_price_frame",
     "download_price_history",
+    "load_price_history",
     "validate_price_frame",
 ]

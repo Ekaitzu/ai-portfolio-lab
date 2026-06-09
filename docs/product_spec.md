@@ -3,18 +3,18 @@
 AI Portfolio Lab is an educational Python and Streamlit application for learning
 portfolio analysis concepts.
 
-Version 0.1 establishes the project skeleton only. It does not include financial
-calculations, data loading, backtesting, machine learning, broker integration, or
-investment recommendations.
+Version 0.5 provides a thin Streamlit MVP for educational portfolio backtests and
+risk review. It does not include strategies, optimization, machine learning,
+broker integration, trading automation, or investment recommendations.
 
 ## Target User
 
 Learners, builders, and researchers who want a clear, inspectable portfolio
 analysis lab.
 
-## Version 0.1 Scope
+## Current Scope
 
-- Python package under `src/ai_portfolio_lab/`.
-- Minimal Streamlit placeholder app.
-- Project documentation.
-- Tests, linting, formatting, typing, and CI.
+- Load and cache market data through the data layer.
+- Run deterministic fractional-share backtests through the backtesting engine.
+- Display portfolio results and educational risk views in Streamlit.
+- Keep financial and risk calculations in tested package modules.

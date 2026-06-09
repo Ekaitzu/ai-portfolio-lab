@@ -3,6 +3,7 @@
 import pandas as pd
 
 from ai_portfolio_lab.backtesting import PortfolioMetrics
+from ai_portfolio_lab.risk.drawdown import calculate_drawdown_series
 
 _PERCENT_METRICS = {
     "CAGR",
@@ -57,8 +58,4 @@ def build_drawdown_series(returns: pd.Series) -> pd.Series:
     The input must be investment returns from the backtesting engine, not raw
     account values, so external cash flows do not distort the chart.
     """
-    clean_returns = returns.astype(float)
-    cumulative = (1.0 + clean_returns).cumprod()
-    drawdown = cumulative / cumulative.cummax() - 1.0
-    drawdown.name = "drawdown"
-    return drawdown.astype(float)
+    return calculate_drawdown_series(returns)

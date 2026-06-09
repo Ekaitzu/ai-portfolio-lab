@@ -23,7 +23,7 @@ def main() -> None:
         """
         - Uses existing data loading, validation, and caching helpers.
         - Uses the deterministic fractional-share backtesting engine.
-        - Displays required portfolio-level metrics from the engine.
+        - Displays required portfolio metrics and educational risk views.
         - Falls back to clearly labeled artificial demo prices if live data fails.
         """
     )
@@ -35,6 +35,7 @@ def main() -> None:
         - Fractional shares are assumed.
         - Taxes, slippage, bid/ask spreads, broker execution, and cash interest
           are not modeled.
+        - Risk analysis is approximate and educational, not institutional-grade.
         - Demo prices are artificial and are only for app demonstration.
         - Outputs should not be interpreted as recommendations.
         """

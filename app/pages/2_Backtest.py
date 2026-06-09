@@ -53,6 +53,11 @@ def main() -> None:
                 "market history, and output is only for app demonstration."
             )
 
+        st.session_state["latest_backtest_result"] = result
+        st.session_state["latest_prices"] = prices
+        st.session_state["latest_settings"] = settings
+        st.session_state["latest_used_demo_data"] = used_demo_data
+
         _render_results(result)
 
 

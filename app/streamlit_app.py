@@ -26,6 +26,7 @@ def main() -> None:
         - Run a deterministic educational backtest.
         - Review values, drawdowns, metrics, annual returns, weights, and
           transactions.
+        - Review educational risk views after a backtest.
         """
     )
     st.info(

@@ -4,8 +4,13 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
+from ai_portfolio_lab.data import load_price_history
 from ai_portfolio_lab.data.cleaning import DataValidationError
 from ai_portfolio_lab.data.loaders import DEFAULT_ASSETS, download_price_history
+
+
+def test_load_price_history_is_exported_from_data_package() -> None:
+    assert callable(load_price_history)
 
 
 def test_default_assets_include_initial_examples() -> None:

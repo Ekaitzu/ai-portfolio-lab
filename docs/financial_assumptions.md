@@ -17,5 +17,9 @@ Version 0.4 displays those assumptions in Streamlit. Its drawdown chart is built
 from time-weighted backtest returns, not raw account values, so contributions
 and withdrawals do not distort the visualization.
 
+Version 0.5 extends risk views using time-weighted returns for drawdowns, worst
+periods, and rolling portfolio risk. Stress scenarios are deterministic shocks,
+not forecasts. Exposure metadata is approximate and educational.
+
 Future financial features must document assumptions clearly and include tests
 for calculation behavior.

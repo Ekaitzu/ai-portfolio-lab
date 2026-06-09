@@ -3,7 +3,7 @@
 AI Portfolio Lab is an educational Python and Streamlit project for portfolio
 analysis experiments.
 
-Version 0.4 adds the first usable Streamlit MVP over the existing data and
+Version 0.5 adds an educational Risk Dashboard over the existing data and
 backtesting engines. It does not implement Strategy Lab, optimization, machine
 learning, recommendations, broker integration, FastAPI, Docker, or trading
 automation.
@@ -23,7 +23,7 @@ uv run mypy src
 uv run pytest
 ```
 
-## Run The Placeholder App
+## Run The Streamlit App
 
 ```bash
 uv run streamlit run app/streamlit_app.py
@@ -38,6 +38,8 @@ uv run streamlit run app/streamlit_app.py
 - `src/ai_portfolio_lab/data/` contains data loading, cleaning, return, and
   cache helpers.
 - `src/ai_portfolio_lab/domain/` contains shared portfolio domain objects.
+- `src/ai_portfolio_lab/risk/` contains drawdown, worst-period, rolling,
+  stress-test, exposure, and concentration helpers.
 - `src/ai_portfolio_lab/ui/` contains Streamlit input and presentation helpers.
 - `tests/` contains automated tests.
 - `docs/` contains concise project documentation.
@@ -60,3 +62,9 @@ time-weighted returns; transaction costs remain included as performance drag.
 The v0.4 app can fall back to deterministic artificial demo prices if live data
 loading fails. Demo data is visibly labeled in the app and is not real market
 history.
+
+## Risk Dashboard Note
+
+The v0.5 risk views use time-weighted returns for drawdowns and period analysis
+so external cash flows do not distort risk charts. Stress scenarios and exposure
+metadata are simple, deterministic, and educational.

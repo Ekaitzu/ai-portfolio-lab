@@ -13,9 +13,14 @@
 - Add price validation, cleaning, date alignment, simple returns, and CSV cache.
 - Keep tests offline with artificial data and mocked loader responses.
 
+## Version 0.3
+
+- Add deterministic fractional-share buy-and-hold and rebalanced backtesting.
+- Add transaction-cost logging and required portfolio metrics.
+- Keep external cash flows out of time-weighted investment returns.
+
 ## Later Versions
 
-- Add deterministic portfolio calculation primitives.
 - Add sample data workflows.
 - Add risk and performance visualizations.
 - Add backtesting after core calculations are tested.

@@ -1,6 +1,6 @@
 [project]
 name = "ai-portfolio-lab"
-version = "0.2.0"
+version = "0.3.0"
 description = "Educational Streamlit application for portfolio analysis experiments."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -1,9 +1,9 @@
-"""Core metadata helpers for the AI Portfolio Lab skeleton."""
+"""Core metadata helpers for AI Portfolio Lab."""
 
 from dataclasses import dataclass
 
 APP_NAME = "AI Portfolio Lab"
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"
 
 
 @dataclass(frozen=True)
@@ -16,9 +16,9 @@ class AppMetadata:
 
 
 def get_app_metadata() -> AppMetadata:
-    """Return static metadata for the v0.1 application shell."""
+    """Return static metadata for the application shell."""
     return AppMetadata(
         name=APP_NAME,
         version=APP_VERSION,
-        summary="Educational portfolio analysis lab with an initial data engine.",
+        summary="Educational portfolio analysis lab with a typed backtesting engine.",
     )

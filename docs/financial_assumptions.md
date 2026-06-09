@@ -13,5 +13,9 @@ shares. It excludes external contributions and withdrawals from time-weighted
 returns, includes transaction costs as performance drag, and does not model
 taxes, slippage, bid/ask spreads, cash interest, or real broker execution.
 
+Version 0.4 displays those assumptions in Streamlit. Its drawdown chart is built
+from time-weighted backtest returns, not raw account values, so contributions
+and withdrawals do not distort the visualization.
+
 Future financial features must document assumptions clearly and include tests
 for calculation behavior.

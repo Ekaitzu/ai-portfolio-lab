@@ -1,4 +1,4 @@
-"""Minimal Streamlit entrypoint for AI Portfolio Lab."""
+"""Streamlit home page for AI Portfolio Lab."""
 
 import streamlit as st
 
@@ -6,26 +6,31 @@ from ai_portfolio_lab.core import get_app_metadata
 
 
 def main() -> None:
-    """Render the v0.1 placeholder application."""
+    """Render the Streamlit MVP home page."""
     metadata = get_app_metadata()
 
     st.set_page_config(page_title=metadata.name, layout="wide")
     st.title(metadata.name)
     st.caption(f"Version {metadata.version}")
     st.write(metadata.summary)
-    st.info(
-        "Version 0.1 is a project skeleton only. Portfolio analysis features "
-        "will be added in later versions."
+    st.warning(
+        "Educational tool only. This application is not financial advice and "
+        "does not provide recommendations."
     )
 
-    st.subheader("Current scope")
+    st.subheader("MVP Scope")
     st.markdown(
         """
-        - Python package skeleton with a `src/` layout.
-        - Streamlit placeholder app.
-        - Ruff, mypy, pytest, and GitHub Actions CI.
-        - Concise documentation for project direction and limits.
+        - Build a portfolio from example assets and target weights.
+        - Load adjusted market prices through the data engine.
+        - Run a deterministic educational backtest.
+        - Review values, drawdowns, metrics, annual returns, weights, and
+          transactions.
         """
+    )
+    st.info(
+        "Backtests use simplified close-price execution and fractional shares. "
+        "Past data and artificial demo data do not imply future results."
     )
 
 

@@ -19,9 +19,15 @@
 - Add transaction-cost logging and required portfolio metrics.
 - Keep external cash flows out of time-weighted investment returns.
 
+## Version 0.4
+
+- Add a thin Streamlit MVP over the data and backtesting engines.
+- Display portfolio value, time-weighted drawdown, metrics, annual returns,
+  realized weights, and transaction logs.
+- Clearly label artificial demo data when live data loading fails.
+
 ## Later Versions
 
 - Add sample data workflows.
 - Add risk and performance visualizations.
-- Add backtesting after core calculations are tested.
 - Explore ML only after the baseline analysis layer is mature.

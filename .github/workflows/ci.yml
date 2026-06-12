@@ -20,17 +20,40 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.11"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
       - name: Install dependencies
         run: uv sync --locked
 
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: frontend
+
       - name: Lint
         run: uv run ruff check .
+
+      - name: Lint frontend
+        run: npm run lint
+        working-directory: frontend
 
       - name: Check formatting
         run: uv run ruff format --check .
 
       - name: Type check
-        run: uv run mypy src
+        run: uv run mypy src backend
+
+      - name: Type check frontend
+        run: npm run typecheck
+        working-directory: frontend
+
+      - name: Build frontend
+        run: npm run build
+        working-directory: frontend
 
       - name: Test
         run: uv run pytest

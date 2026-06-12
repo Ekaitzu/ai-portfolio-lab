@@ -4,10 +4,13 @@ import { useState } from "react";
 
 import { MetricCard } from "@/components/cards/metric-card";
 import { TimeSeriesLineChart } from "@/components/charts/time-series-line-chart";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { LoadingState } from "@/components/feedback/loading-state";
+import { StatusBanner } from "@/components/feedback/status-banner";
 import { PortfolioSettingsPanel } from "@/components/forms/portfolio-settings-panel";
 import { usePortfolioSettings } from "@/components/forms/use-portfolio-settings";
+import { SectionCard } from "@/components/layout/section-card";
 import { DataTable } from "@/components/tables/data-table";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -250,9 +253,19 @@ export function StrategyComparison() {
           </CardContent>
         </Card>
         {error ? (
-          <Alert title="Strategy comparison could not run" description={error} />
+          <StatusBanner
+            tone="error"
+            title="Strategy comparison could not run"
+            description={error}
+          />
         ) : null}
-        <Button type="button" onClick={handleSubmit} disabled={isLoading}>
+        {isLoading ? <LoadingState label="Comparing educational strategies..." /> : null}
+        <Button
+          type="button"
+          onClick={handleSubmit}
+          disabled={isLoading}
+          className="w-full sm:w-auto"
+        >
           {isLoading ? "Comparing..." : "Run Strategy Comparison"}
         </Button>
       </section>
@@ -269,9 +282,9 @@ function StrategyResults({ result }: { result: StrategyComparisonResponse }) {
   return (
     <>
       {result.used_demo_data ? (
-        <Alert
+        <StatusBanner
           title="Demo result"
-          variant="warning"
+          tone="warning"
           description="This comparison used artificial prices, not real market history."
         />
       ) : null}
@@ -280,92 +293,80 @@ function StrategyResults({ result }: { result: StrategyComparisonResponse }) {
           label="Strategies"
           value={String(result.runs.length)}
           caption="Educational comparison"
+          tone="accent"
         />
         <MetricCard
-          label="First final value"
+          label="Reference final value"
           value={formatCurrency(firstRun.portfolio_values.at(-1)?.value ?? 0)}
           caption={firstRun.name}
         />
         <MetricCard
-          label="First max drawdown"
+          label="Reference max drawdown"
           value={formatPercent(firstRun.metrics.max_drawdown)}
           caption="Time-weighted returns"
+          tone="negative"
         />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Comparison table</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <DataTable rows={result.comparison} columns={comparisonColumns} />
-        </CardContent>
-      </Card>
+      <SectionCard
+        title="Comparison table"
+        description="Existing portfolio metrics for each educational rule."
+      >
+        <DataTable rows={result.comparison} columns={comparisonColumns} />
+      </SectionCard>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Portfolio value curves</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <TimeSeriesLineChart
-            series={result.runs.map((run) => ({
-              name: run.name,
-              data: run.portfolio_values,
-            }))}
-            valueFormatter={formatCurrency}
-          />
-        </CardContent>
-      </Card>
+      <SectionCard
+        title="Portfolio value curves"
+        description="Historical account-value paths for selected educational rules."
+      >
+        <TimeSeriesLineChart
+          series={result.runs.map((run) => ({
+            name: run.name,
+            data: run.portfolio_values,
+          }))}
+          valueFormatter={formatCurrency}
+        />
+      </SectionCard>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Drawdown curves</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <TimeSeriesLineChart
-            series={result.runs.map((run) => ({
-              name: run.name,
-              data: run.drawdown,
-            }))}
-            valueFormatter={formatPercent}
-          />
-        </CardContent>
-      </Card>
+      <SectionCard
+        title="Drawdown curves"
+        description="Drawdowns derived from time-weighted returns."
+      >
+        <TimeSeriesLineChart
+          series={result.runs.map((run) => ({
+            name: run.name,
+            data: run.drawdown,
+          }))}
+          valueFormatter={formatPercent}
+        />
+      </SectionCard>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Transaction logs</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {result.runs.map((run) => (
-            <details key={run.name} className="rounded-md border border-slate-200 p-3">
-              <summary className="cursor-pointer text-sm font-medium">
-                {run.name}
-              </summary>
-              <div className="mt-3">
-                <DataTable rows={run.transactions} columns={transactionColumns} />
-              </div>
-            </details>
-          ))}
-        </CardContent>
-      </Card>
+      <SectionCard
+        title="Transaction logs"
+        description="Per-strategy transaction logs from the shared backtesting engine."
+        contentClassName="space-y-3"
+      >
+        {result.runs.map((run) => (
+          <details key={run.name} className="rounded-md border border-slate-200 p-3">
+            <summary className="cursor-pointer text-sm font-medium text-slate-950">
+              {run.name}
+            </summary>
+            <div className="mt-3">
+              <DataTable rows={run.transactions} columns={transactionColumns} />
+            </div>
+          </details>
+        ))}
+      </SectionCard>
     </>
   );
 }
 
 function StrategyEmptyState() {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Strategy Lab</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="text-sm leading-6 text-slate-600">
-          Run an educational comparison to inspect value curves, drawdowns,
-          summary metrics, and transaction logs.
-        </p>
-      </CardContent>
-    </Card>
+    <EmptyState
+      title="Strategy Lab ready"
+      description="Run an educational comparison to inspect value curves, drawdowns, summary metrics, and transaction logs."
+    />
   );
 }
 
@@ -378,21 +379,25 @@ const comparisonColumns = [
   {
     key: "final_value",
     header: "Final value",
+    align: "right" as const,
     render: (row: StrategyComparisonRow) => formatCurrency(row.final_value),
   },
   {
     key: "total_return",
     header: "Total return",
+    align: "right" as const,
     render: (row: StrategyComparisonRow) => formatPercent(row.total_return),
   },
   {
     key: "max_drawdown",
     header: "Max drawdown",
+    align: "right" as const,
     render: (row: StrategyComparisonRow) => formatPercent(row.max_drawdown),
   },
   {
     key: "sharpe_ratio",
     header: "Sharpe",
+    align: "right" as const,
     render: (row: StrategyComparisonRow) => row.sharpe_ratio.toFixed(2),
   },
 ];
@@ -411,11 +416,13 @@ const transactionColumns = [
   {
     key: "trade_value",
     header: "Trade value",
+    align: "right" as const,
     render: (row: TransactionPoint) => formatCurrency(row.trade_value),
   },
   {
     key: "cost",
     header: "Cost",
+    align: "right" as const,
     render: (row: TransactionPoint) => formatCurrency(row.cost),
   },
   {

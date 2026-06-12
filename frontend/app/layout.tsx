@@ -1,20 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { ReactNode } from "react";
+
+import { AppNav } from "@/components/layout/app-nav";
 
 import "./globals.css";
 
-const navItems = [
-  { href: "/", label: "Home" },
-  { href: "/backtest", label: "Historical Simulation" },
-  { href: "/risk", label: "Risk" },
-  { href: "/strategies", label: "Strategies" },
-  { href: "/methodology", label: "Methodology" },
-];
-
 export const metadata: Metadata = {
   title: "AI Portfolio Lab",
-  description: "Educational portfolio laboratory web migration foundation.",
+  description: "Educational portfolio laboratory powered by FastAPI and Next.js.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -22,25 +15,16 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en">
       <body>
         <div className="min-h-screen">
-          <header className="border-b border-slate-200 bg-white/85 backdrop-blur">
-            <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-              <Link href="/" className="font-semibold tracking-tight text-slate-950">
-                AI Portfolio Lab
-              </Link>
-              <nav className="flex flex-wrap gap-3 text-sm text-slate-600">
-                {navItems.map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className="rounded-md px-2 py-1 transition hover:bg-slate-100 hover:text-slate-950"
-                  >
-                    {item.label}
-                  </Link>
-                ))}
-              </nav>
+          <AppNav />
+          <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-10">
+            {children}
+          </main>
+          <footer className="border-t border-slate-200/80 bg-white/70">
+            <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-6 text-xs text-slate-500 sm:px-6 md:flex-row md:items-center md:justify-between">
+              <span>AI Portfolio Lab is an educational portfolio laboratory.</span>
+              <span>Not financial advice. No trading or broker integration.</span>
             </div>
-          </header>
-          <main className="mx-auto max-w-7xl px-6 py-8">{children}</main>
+          </footer>
         </div>
       </body>
     </html>

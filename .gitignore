@@ -34,6 +34,13 @@ htmlcov/
 /artifacts/
 /reports/
 
+# Frontend dependencies and build outputs
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.turbo/
+frontend/tsconfig.tsbuildinfo
+
 # Editors and operating systems
 .idea/
 .vscode/

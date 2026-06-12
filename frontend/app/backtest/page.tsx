@@ -1,21 +1,14 @@
 import { BacktestForm } from "@/components/forms/backtest-form";
+import { PageHeader } from "@/components/layout/page-header";
 
 export default function BacktestPage() {
   return (
     <div className="space-y-6">
-      <section>
-        <p className="text-sm font-medium uppercase tracking-[0.18em] text-teal-700">
-          Historical simulation
-        </p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">
-          Run the first web-based portfolio simulation
-        </h1>
-        <p className="mt-3 max-w-3xl text-slate-600">
-          This page calls the FastAPI backend and displays results from the
-          existing Python backtesting engine. Demo data is artificial and clearly
-          labeled when used.
-        </p>
-      </section>
+      <PageHeader
+        eyebrow="Historical simulation"
+        title="Run a portfolio simulation through the web product."
+        description="Configure assets, dates, cash flows, benchmark, and transaction-cost assumptions. The page calls the FastAPI backend, which delegates to the existing Python backtesting engine."
+      />
       <BacktestForm />
     </div>
   );

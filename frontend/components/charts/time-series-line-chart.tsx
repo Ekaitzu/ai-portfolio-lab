@@ -21,13 +21,22 @@ type ChartSeries = {
 type TimeSeriesLineChartProps = {
   series: ChartSeries[];
   valueFormatter?: (value: number) => string;
+  heightClassName?: string;
 };
 
-const defaultColors = ["#0f766e", "#2563eb", "#7c3aed", "#c2410c", "#be123c"];
+const defaultColors = [
+  "#0f766e",
+  "#2563eb",
+  "#7c3aed",
+  "#c2410c",
+  "#be123c",
+  "#475569",
+];
 
 export function TimeSeriesLineChart({
   series,
   valueFormatter = (value) => value.toLocaleString(),
+  heightClassName = "h-80",
 }: TimeSeriesLineChartProps) {
   const rowsByDate = new Map<string, Record<string, string | number>>();
   for (const item of series) {
@@ -42,24 +51,32 @@ export function TimeSeriesLineChart({
   );
 
   return (
-    <div className="h-80 w-full">
+    <div className={`${heightClassName} w-full`}>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={rows} margin={{ left: 12, right: 12, top: 12, bottom: 12 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+        <LineChart data={rows} margin={{ left: 8, right: 16, top: 12, bottom: 8 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
           <XAxis
             dataKey="date"
             minTickGap={32}
             tick={{ fill: "#64748b", fontSize: 12 }}
+            tickLine={false}
           />
           <YAxis
             tick={{ fill: "#64748b", fontSize: 12 }}
             tickFormatter={(value: number) => valueFormatter(value)}
+            tickLine={false}
+            width={72}
           />
           <Tooltip
             formatter={(value, name) => [
               valueFormatter(Number(value ?? 0)),
               String(name),
             ]}
+            contentStyle={{
+              border: "1px solid #e2e8f0",
+              borderRadius: "8px",
+              boxShadow: "0 10px 24px rgba(15, 23, 42, 0.08)",
+            }}
           />
           {series.map((item, index) => (
             <Line
@@ -70,6 +87,7 @@ export function TimeSeriesLineChart({
               strokeWidth={2.5}
               dot={false}
               connectNulls
+              isAnimationActive={false}
             />
           ))}
         </LineChart>

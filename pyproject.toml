@@ -1,18 +1,21 @@
 [project]
 name = "ai-portfolio-lab"
-version = "0.7.0"
-description = "Educational Streamlit application for portfolio analysis experiments."
+version = "1.0.0"
+description = "Educational portfolio analysis lab with a FastAPI and Next.js primary web app."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "fastapi>=0.115",
     "numpy>=2.0",
     "pandas>=2.2",
     "streamlit>=1.45",
+    "uvicorn[standard]>=0.32",
     "yfinance>=0.2.50",
 ]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.27",
     "mypy>=1.10",
     "pandas-stubs>=2.2",
     "pytest>=8.2",
@@ -26,7 +29,7 @@ build-backend = "hatchling.build"
 [tool.ruff]
 line-length = 88
 target-version = "py311"
-src = ["src", "tests", "app"]
+src = ["src", "backend", "tests", "app"]
 
 [tool.ruff.lint]
 select = ["B", "E", "F", "I", "UP"]
@@ -38,4 +41,5 @@ mypy_path = "src"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
+addopts = "--basetemp=.uv-cache/pytest-tmp -p no:cacheprovider"

@@ -1,30 +1,33 @@
 # Architecture
 
-AI Portfolio Lab starts as a modular monolith.
+AI Portfolio Lab is a modular monolith with a web-primary product surface.
 
-## Boundaries
+## Runtime Shape
 
-- `src/ai_portfolio_lab/` contains typed application and domain code.
-- `src/ai_portfolio_lab/data/` contains market data loading, cleaning,
-  alignment, return, and cache helpers.
-- `src/ai_portfolio_lab/backtesting/` contains deterministic portfolio
-  simulation, transaction costs, and portfolio-level metrics.
-- `src/ai_portfolio_lab/domain/` contains shared allocation objects.
-- `src/ai_portfolio_lab/risk/` contains drawdown, worst-period, rolling,
-  stress-test, exposure, and concentration helpers.
-- `src/ai_portfolio_lab/strategies/` contains educational strategy schedule
-  generation and comparison helpers.
-- `src/ai_portfolio_lab/ui/` contains input validation, theme, reusable
-  components, shared copy, table formatting, and presentation helpers used by
-  Streamlit pages.
-- `app/` contains Streamlit UI entrypoints.
-- `tests/` contains automated tests.
-- `docs/` contains concise product, architecture, roadmap, and finance notes.
+```text
+Next.js frontend -> FastAPI backend -> ai_portfolio_lab package
+```
 
-Streamlit pages should stay thin and call tested package functions. Financial
-logic belongs in the package, not directly in UI code.
+- `frontend/` contains the primary TypeScript web UI.
+- `backend/api/` contains FastAPI routes, Pydantic schemas, shared request
+  services, and pandas JSON serializers.
+- `src/ai_portfolio_lab/` contains tested Python package logic.
+- `app/` contains the legacy Streamlit UI.
 
-Version 0.7 contains a redesigned thin Streamlit product UI over the latest
-setup, simulation, risk, and strategy workflows. It does not change financial
-calculation behavior or include optimization, ML, broker integration, API
-services, Docker setup, or microservices.
+## Package Boundaries
+
+- `data/` loads, cleans, validates, aligns, and caches price data.
+- `backtesting/` runs deterministic fractional-share simulations and metrics.
+- `risk/` provides drawdown, rolling, stress, exposure, and period analysis.
+- `strategies/` generates no-lookahead educational weight schedules.
+- `domain/` contains shared portfolio domain objects.
+- `ui/` contains Streamlit presentation helpers for the legacy UI.
+
+Financial, risk, and strategy calculations stay in `src/ai_portfolio_lab/`.
+FastAPI routes validate and serialize. Next.js components present data and call
+the API. UI files should not duplicate calculation formulas.
+
+Version 1.0 is product polish and migration cleanup only. It keeps endpoint
+paths stable, keeps demo data as the default web flow, and does not add
+authentication, databases, Docker, deployment, ML, broker integration,
+recommendations, or trading automation.

@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert } from "@/components/ui/alert";
+import { StatusBanner } from "@/components/feedback/status-banner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type { DataMode, RebalanceFrequency } from "@/lib/types";
@@ -16,19 +16,30 @@ export function PortfolioSettingsPanel({
   settings,
   title = "Portfolio settings",
 }: PortfolioSettingsPanelProps) {
+  const weightIsValid = Math.abs(settings.weightTotal - 100) <= 0.0001;
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
+        <p className="text-sm leading-6 text-slate-500">
+          Shared inputs for historical simulation, risk analysis, and educational
+          strategy comparison.
+        </p>
       </CardHeader>
       <CardContent className="space-y-6">
         <section className="space-y-3">
-          <h2 className="text-sm font-medium text-slate-950">Assets</h2>
+          <div>
+            <h2 className="text-sm font-semibold text-slate-950">Assets</h2>
+            <p className="text-xs leading-5 text-slate-500">
+              Select from the configured example universe.
+            </p>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             {settings.availableAssets.map((symbol) => (
               <label
                 key={symbol}
-                className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm transition hover:border-teal-200 hover:bg-teal-50/40"
               >
                 <input
                   type="checkbox"
@@ -43,8 +54,14 @@ export function PortfolioSettingsPanel({
 
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium text-slate-950">Weights</h2>
-            <span className="text-sm text-slate-500">
+            <h2 className="text-sm font-semibold text-slate-950">Weights</h2>
+            <span
+              className={
+                weightIsValid
+                  ? "text-sm font-medium text-emerald-700"
+                  : "text-sm font-medium text-amber-700"
+              }
+            >
               Total: {settings.weightTotal.toFixed(2)}%
             </span>
           </div>
@@ -179,12 +196,16 @@ export function PortfolioSettingsPanel({
         </section>
 
         {settings.settingsError ? (
-          <Alert title="Setup needs attention" description={settings.settingsError} />
+          <StatusBanner
+            tone="error"
+            title="Setup needs attention"
+            description={settings.settingsError}
+          />
         ) : null}
         {settings.dataMode === "demo" ? (
-          <Alert
+          <StatusBanner
             title="Demo data active"
-            variant="warning"
+            tone="warning"
             description="Prices are artificial and results are only for proving the web app flow."
           />
         ) : null}

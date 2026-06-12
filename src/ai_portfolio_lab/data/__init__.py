@@ -6,6 +6,7 @@ from ai_portfolio_lab.data.cleaning import (
     clean_price_frame,
     validate_price_frame,
 )
+from ai_portfolio_lab.data.demo import make_demo_price_frame
 from ai_portfolio_lab.data.loaders import (
     DEFAULT_ASSETS,
     download_price_history,
@@ -25,5 +26,6 @@ __all__ = [
     "clean_price_frame",
     "download_price_history",
     "load_price_history",
+    "make_demo_price_frame",
     "validate_price_frame",
 ]

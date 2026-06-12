@@ -1,17 +1,49 @@
 # AI Portfolio Lab
 
-AI Portfolio Lab is an educational Python and Streamlit project for portfolio
-analysis experiments.
+AI Portfolio Lab is an educational portfolio laboratory for historical
+simulation, risk review, and strategy comparison.
 
-Version 0.7 redesigns the Streamlit product experience over the existing data,
-backtesting, risk, and strategy layers. It does not change financial
-calculations, add optimization, machine learning, recommendations, broker
-integration, FastAPI, Docker, or trading automation.
+Version 1.0 makes the FastAPI + Next.js web app the primary product experience.
+It does not change financial calculations, add new strategies, add machine
+learning, provide recommendations, connect to brokers, or automate trading.
+
+## Primary Web App
+
+Run the backend in one terminal:
+
+```bash
+uv run uvicorn backend.api.main:app --reload
+```
+
+Run the frontend in another terminal:
+
+```bash
+cd frontend
+npm run dev
+```
+
+The primary UI is:
+
+```text
+frontend/ + backend/api/
+```
+
+The web app includes:
+
+- `/backtest` for historical simulation;
+- `/risk` for risk dashboard views;
+- `/strategies` for educational strategy comparison;
+- `/methodology` for assumptions, limitations, and migration status.
+
+Demo data is the default for deterministic offline flows. It is artificial and
+not real market history.
 
 ## Setup
 
 ```bash
 uv sync
+cd frontend
+npm install
 ```
 
 ## Quality Gate
@@ -19,67 +51,39 @@ uv sync
 ```bash
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy src
+uv run mypy src backend
 uv run pytest
+cd frontend
+npm run lint
+npm run typecheck
+npm run build
 ```
 
-## Run The Streamlit App
+## Legacy Streamlit UI
+
+Streamlit remains available as a legacy UI during the web migration. It is not
+removed in v1.0.
 
 ```bash
 uv run streamlit run app/streamlit_app.py
 ```
 
+See `docs/streamlit_deprecation.md` for status and migration notes.
+Dependency warning review notes are tracked in `docs/dependency_warnings.md`.
+
 ## Project Layout
 
-- `app/` contains Streamlit entrypoints.
-- `src/ai_portfolio_lab/` contains typed package code.
-- `src/ai_portfolio_lab/backtesting/` contains the deterministic backtesting
-  engine, transaction-cost model, and portfolio metrics.
-- `src/ai_portfolio_lab/data/` contains data loading, cleaning, return, and
-  cache helpers.
-- `src/ai_portfolio_lab/domain/` contains shared portfolio domain objects.
-- `src/ai_portfolio_lab/risk/` contains drawdown, worst-period, rolling,
-  stress-test, exposure, and concentration helpers.
-- `src/ai_portfolio_lab/strategies/` contains no-lookahead educational strategy
-  schedule generators and comparison helpers.
-- `src/ai_portfolio_lab/ui/` contains Streamlit input, theme, component, copy,
-  table, and presentation helpers.
-- `tests/` contains automated tests.
-- `docs/` contains concise project documentation.
+- `backend/` contains FastAPI routes, schemas, shared services, and serializers.
+- `frontend/` contains the primary Next.js web app.
+- `app/` contains the legacy Streamlit UI.
+- `src/ai_portfolio_lab/` contains typed package code for data, backtesting,
+  risk, strategy, domain, and Streamlit UI helpers.
+- `tests/` contains automated Python tests.
+- `docs/` contains concise product, architecture, financial, and roadmap notes.
 
-## Data Engine Note
+## Product Boundaries
 
-The v0.2 data layer aligns assets on the union of observed dates and forward
-fills missing prices. This is simple and deterministic, but mixed ETF and crypto
-calendars need care because ETF prices can be forward-filled over crypto
-weekends and holidays.
-
-## Backtesting Note
-
-The v0.3 backtester uses a simplified close-price execution model with
-fractional shares. External contributions and withdrawals are excluded from
-time-weighted returns; transaction costs remain included as performance drag.
-
-## Streamlit MVP Note
-
-The v0.4 app can fall back to deterministic artificial demo prices if live data
-loading fails. Demo data is visibly labeled in the app and is not real market
-history.
-
-## Risk Dashboard Note
-
-The v0.5 risk views use time-weighted returns for drawdowns and period analysis
-so external cash flows do not distort risk charts. Stress scenarios and exposure
-metadata are simple, deterministic, and educational.
-
-## Strategy Lab Note
-
-The v0.6 Strategy Lab compares simple educational strategies by generating
-target-weight schedules that use only prior observed data. These are not
-predictions, recommendations, or trading instructions.
-
-## Product Redesign Note
-
-The v0.7 Streamlit redesign improves navigation, layout, metric cards, banners,
-empty states, and methodology copy. It is a UI/UX release only and preserves the
-existing calculation behavior.
+AI Portfolio Lab is not a trading bot, broker integration, or regulated
+financial advisory product. Outputs are educational historical simulations and
+scenario analyses, not investment advice, recommendations, or performance
+promises.

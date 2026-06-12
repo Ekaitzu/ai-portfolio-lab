@@ -4,14 +4,26 @@ import { useState } from "react";
 
 import { MetricCard } from "@/components/cards/metric-card";
 import { PortfolioValueChart } from "@/components/charts/portfolio-value-chart";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { LoadingState } from "@/components/feedback/loading-state";
+import { StatusBanner } from "@/components/feedback/status-banner";
 import { PortfolioSettingsPanel } from "@/components/forms/portfolio-settings-panel";
 import { usePortfolioSettings } from "@/components/forms/use-portfolio-settings";
-import { Alert } from "@/components/ui/alert";
+import { SectionCard } from "@/components/layout/section-card";
+import { DataTable } from "@/components/tables/data-table";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { runBacktest } from "@/lib/api";
-import { formatCurrency, formatPercent } from "@/lib/format";
-import type { BacktestResponse } from "@/lib/types";
+import {
+  formatCurrency,
+  formatPercent,
+  formatSignedCurrency,
+  formatSignedPercent,
+} from "@/lib/format";
+import type {
+  AnnualReturnPoint,
+  BacktestResponse,
+  TransactionPoint,
+} from "@/lib/types";
 
 export function BacktestForm() {
   const settings = usePortfolioSettings();
@@ -43,70 +55,173 @@ export function BacktestForm() {
       <section className="space-y-4">
         <PortfolioSettingsPanel settings={settings} />
         {error ? (
-          <Alert title="Simulation could not run" description={error} />
+          <StatusBanner
+            tone="error"
+            title="Simulation could not run"
+            description={error}
+          />
         ) : null}
-        <Button type="button" onClick={handleSubmit} disabled={isLoading}>
+        {isLoading ? <LoadingState label="Running historical simulation..." /> : null}
+        <Button
+          type="button"
+          onClick={handleSubmit}
+          disabled={isLoading}
+          className="w-full sm:w-auto"
+        >
           {isLoading ? "Running..." : "Run Historical Simulation"}
         </Button>
       </section>
 
       <section className="space-y-4">
         {result ? (
-          <>
-            {result.used_demo_data ? (
-              <Alert
-                title="Demo result"
-                variant="warning"
-                description="This output used artificial prices, not real market history."
-              />
-            ) : null}
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <MetricCard
-                label="Final value"
-                value={formatCurrency(
-                  result.portfolio_values[result.portfolio_values.length - 1].value,
-                )}
-                caption="Ending account value"
-              />
-              <MetricCard
-                label="CAGR"
-                value={formatPercent(result.metrics.cagr)}
-                caption="Existing portfolio metric"
-              />
-              <MetricCard
-                label="Max drawdown"
-                value={formatPercent(result.metrics.max_drawdown)}
-                caption="Time-weighted returns"
-              />
-              <MetricCard
-                label="Sharpe ratio"
-                value={result.metrics.sharpe_ratio.toFixed(2)}
-                caption="Simple-return estimate"
-              />
-            </div>
-            <Card>
-              <CardHeader>
-                <CardTitle>Portfolio value</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <PortfolioValueChart data={result.portfolio_values} />
-              </CardContent>
-            </Card>
-          </>
+          <BacktestResults result={result} />
         ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle>Ready when you are</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm leading-6 text-slate-600">
-                Run a historical simulation to see portfolio value and key
-                metrics from the FastAPI backend.
-              </p>
-            </CardContent>
-          </Card>
+          <EmptyState
+            title="Ready for a historical simulation"
+            description="Run the configured portfolio to see value curves, key metrics, annual returns, realized weights, and transaction details from the FastAPI backend."
+          />
         )}
       </section>
     </div>
   );
 }
+
+function BacktestResults({ result }: { result: BacktestResponse }) {
+  const finalValue = result.portfolio_values.at(-1)?.value ?? 0;
+  const latestWeights = result.weights.at(-1);
+  const latestWeightRows = latestWeights
+    ? Object.entries(latestWeights.weights).map(([asset, weight]) => ({ asset, weight }))
+    : [];
+  const transactionRows = result.transactions.slice(-25).reverse();
+
+  return (
+    <>
+      {result.used_demo_data ? (
+        <StatusBanner
+          tone="warning"
+          title="Demo result"
+          description="This output used artificial prices, not real market history. Use it only to inspect the app flow."
+        />
+      ) : null}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Final value"
+          value={formatCurrency(finalValue)}
+          caption="Ending account value"
+          tone="accent"
+        />
+        <MetricCard
+          label="CAGR"
+          value={formatSignedPercent(result.metrics.cagr)}
+          caption="Existing portfolio metric"
+          tone={result.metrics.cagr >= 0 ? "positive" : "negative"}
+        />
+        <MetricCard
+          label="Max drawdown"
+          value={formatPercent(result.metrics.max_drawdown)}
+          caption="Time-weighted returns"
+          tone="negative"
+        />
+        <MetricCard
+          label="Sharpe ratio"
+          value={result.metrics.sharpe_ratio.toFixed(2)}
+          caption="Simple-return estimate"
+        />
+      </div>
+
+      <SectionCard
+        title="Portfolio value"
+        description="Portfolio and optional benchmark values from the backtest response."
+      >
+        <PortfolioValueChart
+          data={result.portfolio_values}
+          benchmark={result.benchmark_values}
+        />
+      </SectionCard>
+
+      <section className="grid gap-4 xl:grid-cols-2">
+        <SectionCard
+          title="Annual returns"
+          description="Existing backtest metric output by calendar year."
+        >
+          <DataTable rows={result.annual_returns} columns={annualReturnColumns} />
+        </SectionCard>
+        <SectionCard
+          title="Latest realized weights"
+          description="Final weights reported by the simulation."
+        >
+          <DataTable rows={latestWeightRows} columns={weightColumns} />
+        </SectionCard>
+      </section>
+
+      <SectionCard
+        title="Transaction details"
+        description="Most recent logged transactions, including explicit transaction costs."
+      >
+        <DataTable
+          rows={transactionRows}
+          columns={transactionColumns}
+          emptyMessage="No transactions were logged."
+        />
+      </SectionCard>
+    </>
+  );
+}
+
+const annualReturnColumns = [
+  {
+    key: "year",
+    header: "Year",
+    render: (row: AnnualReturnPoint) => row.year,
+  },
+  {
+    key: "value",
+    header: "Return",
+    align: "right" as const,
+    render: (row: AnnualReturnPoint) => formatSignedPercent(row.value),
+  },
+];
+
+const weightColumns = [
+  {
+    key: "asset",
+    header: "Asset",
+    render: (row: { asset: string; weight: number }) => row.asset,
+  },
+  {
+    key: "weight",
+    header: "Weight",
+    align: "right" as const,
+    render: (row: { asset: string; weight: number }) => formatPercent(row.weight),
+  },
+];
+
+const transactionColumns = [
+  {
+    key: "date",
+    header: "Date",
+    render: (row: TransactionPoint) => row.date,
+  },
+  {
+    key: "asset",
+    header: "Asset",
+    render: (row: TransactionPoint) => row.asset,
+  },
+  {
+    key: "trade_value",
+    header: "Trade value",
+    align: "right" as const,
+    render: (row: TransactionPoint) => formatSignedCurrency(row.trade_value),
+  },
+  {
+    key: "cost",
+    header: "Cost",
+    align: "right" as const,
+    render: (row: TransactionPoint) => formatCurrency(row.cost),
+  },
+  {
+    key: "reason",
+    header: "Reason",
+    render: (row: TransactionPoint) => row.reason,
+  },
+];

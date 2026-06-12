@@ -30,6 +30,14 @@ def main() -> None:
     )
 
     render_banner("warning", "Educational use only", EDUCATIONAL_DISCLAIMER)
+    render_banner(
+        "info",
+        "Legacy UI",
+        (
+            "The FastAPI + Next.js web app is the primary v1.0 experience. "
+            "This Streamlit interface remains available during migration cleanup."
+        ),
+    )
 
     render_section_header(
         "Workflow",

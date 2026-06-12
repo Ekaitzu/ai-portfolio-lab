@@ -4,10 +4,13 @@ import { useState } from "react";
 
 import { MetricCard } from "@/components/cards/metric-card";
 import { TimeSeriesLineChart } from "@/components/charts/time-series-line-chart";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { LoadingState } from "@/components/feedback/loading-state";
+import { StatusBanner } from "@/components/feedback/status-banner";
 import { PortfolioSettingsPanel } from "@/components/forms/portfolio-settings-panel";
 import { usePortfolioSettings } from "@/components/forms/use-portfolio-settings";
+import { SectionCard } from "@/components/layout/section-card";
 import { DataTable } from "@/components/tables/data-table";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -62,6 +65,10 @@ export function RiskDashboard() {
         <Card>
           <CardHeader>
             <CardTitle>Risk controls</CardTitle>
+            <p className="text-sm leading-6 text-slate-500">
+              These controls affect presentation depth and rolling-window
+              analysis only.
+            </p>
           </CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-sm text-slate-600">
@@ -84,8 +91,20 @@ export function RiskDashboard() {
             </label>
           </CardContent>
         </Card>
-        {error ? <Alert title="Risk analysis could not run" description={error} /> : null}
-        <Button type="button" onClick={handleSubmit} disabled={isLoading}>
+        {error ? (
+          <StatusBanner
+            tone="error"
+            title="Risk analysis could not run"
+            description={error}
+          />
+        ) : null}
+        {isLoading ? <LoadingState label="Analyzing risk views..." /> : null}
+        <Button
+          type="button"
+          onClick={handleSubmit}
+          disabled={isLoading}
+          className="w-full sm:w-auto"
+        >
           {isLoading ? "Analyzing..." : "Run Risk Analysis"}
         </Button>
       </section>
@@ -102,9 +121,9 @@ function RiskResults({ result }: { result: RiskResponse }) {
   return (
     <>
       {result.used_demo_data ? (
-        <Alert
+        <StatusBanner
           title="Demo result"
-          variant="warning"
+          tone="warning"
           description="This risk view used artificial prices, not real market history."
         />
       ) : null}
@@ -122,93 +141,96 @@ function RiskResults({ result }: { result: RiskResponse }) {
         />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Drawdown</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <SectionCard
+        title="Drawdown"
+        description="Built from time-weighted returns so cash flows do not distort the view."
+      >
+        <TimeSeriesLineChart
+          series={[{ name: "Drawdown", data: result.drawdown }]}
+          valueFormatter={formatPercent}
+        />
+      </SectionCard>
+
+      <SectionCard
+        title="Rolling risk"
+        description="Rolling volatility and optional benchmark correlation from existing risk helpers."
+        contentClassName="space-y-4"
+      >
+        <TimeSeriesLineChart
+          series={[{ name: "Rolling volatility", data: result.rolling_volatility }]}
+          valueFormatter={formatPercent}
+        />
+        {result.rolling_correlation ? (
           <TimeSeriesLineChart
-            series={[{ name: "Drawdown", data: result.drawdown }]}
-            valueFormatter={formatPercent}
+            series={[{ name: "Rolling correlation", data: result.rolling_correlation }]}
+            valueFormatter={(value) => value.toFixed(2)}
+            heightClassName="h-64"
           />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Rolling risk</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <TimeSeriesLineChart
-            series={[{ name: "Rolling volatility", data: result.rolling_volatility }]}
-            valueFormatter={formatPercent}
+        ) : (
+          <StatusBanner
+            title="Benchmark optional"
+            description="Choose a benchmark in settings to view rolling correlation."
           />
-          {result.rolling_correlation ? (
-            <TimeSeriesLineChart
-              series={[
-                { name: "Rolling correlation", data: result.rolling_correlation },
-              ]}
-              valueFormatter={(value) => value.toFixed(2)}
-            />
-          ) : (
-            <p className="text-sm text-slate-500">
-              Choose a benchmark to view rolling correlation.
-            </p>
-          )}
-        </CardContent>
-      </Card>
+        )}
+      </SectionCard>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Drawdown periods and worst returns</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4 xl:grid-cols-3">
-          <DataTable
-            rows={result.top_drawdown_periods}
-            columns={drawdownColumns}
-          />
-          <DataTable rows={result.worst_months} columns={periodColumns} />
-          <DataTable rows={result.worst_years} columns={periodColumns} />
-        </CardContent>
-      </Card>
+      <SectionCard
+        title="Drawdown periods and worst returns"
+        description="Time-weighted period analysis from the risk package."
+        contentClassName="grid gap-4 xl:grid-cols-3"
+      >
+        <DataTable
+          rows={result.top_drawdown_periods}
+          columns={drawdownColumns}
+          caption="Drawdowns"
+        />
+        <DataTable rows={result.worst_months} columns={periodColumns} caption="Months" />
+        <DataTable rows={result.worst_years} columns={periodColumns} caption="Years" />
+      </SectionCard>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Scenario analysis</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <DataTable rows={result.stress_tests} columns={stressColumns} />
-        </CardContent>
-      </Card>
+      <SectionCard
+        title="Scenario analysis"
+        description="Deterministic educational shocks applied to the current weights."
+      >
+        <DataTable rows={result.stress_tests} columns={stressColumns} />
+      </SectionCard>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Exposure and concentration</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4 xl:grid-cols-2">
-          <DataTable rows={result.exposure_by_asset_class} columns={exposureColumns} />
-          <DataTable rows={result.exposure_by_region} columns={exposureColumns} />
-          <DataTable rows={result.exposure_by_style} columns={exposureColumns} />
-          <DataTable rows={result.concentration} columns={concentrationColumns} />
-        </CardContent>
-      </Card>
+      <SectionCard
+        title="Exposure and concentration"
+        description="Approximate educational grouping, not institutional classification."
+        contentClassName="grid gap-4 xl:grid-cols-2"
+      >
+        <DataTable
+          rows={result.exposure_by_asset_class}
+          columns={exposureColumns}
+          caption="Asset class"
+        />
+        <DataTable
+          rows={result.exposure_by_region}
+          columns={exposureColumns}
+          caption="Region"
+        />
+        <DataTable
+          rows={result.exposure_by_style}
+          columns={exposureColumns}
+          caption="Style"
+        />
+        <DataTable
+          rows={result.concentration}
+          columns={concentrationColumns}
+          caption="Concentration"
+        />
+      </SectionCard>
     </>
   );
 }
 
 function RiskEmptyState() {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Risk dashboard</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="text-sm leading-6 text-slate-600">
-          Run a risk analysis to review drawdowns, worst periods, rolling risk,
-          stress scenarios, and approximate exposure.
-        </p>
-      </CardContent>
-    </Card>
+    <EmptyState
+      title="Risk dashboard ready"
+      description="Run a risk analysis to review drawdowns, worst periods, rolling risk, scenario analysis, and approximate exposure."
+    />
   );
 }
 
@@ -221,6 +243,7 @@ const drawdownColumns = [
   {
     key: "depth",
     header: "Depth",
+    align: "right" as const,
     render: (row: DrawdownPeriodResponse) => formatPercent(row.depth),
   },
   {
@@ -239,6 +262,7 @@ const periodColumns = [
   {
     key: "return",
     header: "Return",
+    align: "right" as const,
     render: (row: PeriodReturnResponse) => formatPercent(row.value),
   },
 ];
@@ -252,6 +276,7 @@ const stressColumns = [
   {
     key: "impact",
     header: "Impact",
+    align: "right" as const,
     render: (row: StressTestResponse) => formatPercent(row.portfolio_impact),
   },
   {
@@ -270,6 +295,7 @@ const exposureColumns = [
   {
     key: "weight",
     header: "Weight",
+    align: "right" as const,
     render: (row: ExposureResponse) => formatPercent(row.weight),
   },
 ];
@@ -283,11 +309,13 @@ const concentrationColumns = [
   {
     key: "weight",
     header: "Weight",
+    align: "right" as const,
     render: (row: ConcentrationResponse) => formatPercent(row.weight),
   },
   {
     key: "cumulative",
     header: "Cumulative",
+    align: "right" as const,
     render: (row: ConcentrationResponse) => formatPercent(row.cumulative_weight),
   },
 ];

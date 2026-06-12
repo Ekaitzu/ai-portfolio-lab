@@ -6,4 +6,6 @@ def test_app_metadata_matches_package_constants() -> None:
 
     assert metadata.name == APP_NAME
     assert metadata.version == APP_VERSION
-    assert "streamlit ui" in metadata.summary.lower()
+    assert "fastapi" in metadata.summary.lower()
+    assert "next.js" in metadata.summary.lower()
+    assert "web" in metadata.summary.lower()

@@ -1,25 +1,35 @@
 # Product Spec
 
-AI Portfolio Lab is an educational Python and Streamlit application for learning
-portfolio analysis concepts.
-
-Version 0.7 provides a redesigned thin Streamlit interface for educational
-portfolio setup, historical simulation, risk review, and simple strategy
-comparison. It does not change financial calculations or include optimization,
-machine learning, broker integration, trading automation, or investment
-recommendations.
+AI Portfolio Lab is an educational web product for learning portfolio analysis
+concepts through historical simulation, risk review, and simple strategy
+comparison.
 
 ## Target User
 
-Learners, builders, and researchers who want a clear, inspectable portfolio
-analysis lab.
+Learners, builders, and researchers who want an inspectable portfolio laboratory
+with clear assumptions and no recommendation language.
 
 ## Current Scope
 
-- Load and cache market data through the data layer.
-- Run deterministic fractional-share backtests through the backtesting engine.
-- Display portfolio results, educational risk views, and strategy comparisons in
-  Streamlit.
-- Present pages with consistent headers, cards, banners, empty states, and
-  methodology copy.
-- Keep financial, risk, and strategy calculations in tested package modules.
+- Configure example assets, target weights, dates, capital, cash flows,
+  transaction costs, and benchmarks.
+- Run deterministic historical simulations through the existing Python engine.
+- Review key metrics, portfolio value, annual returns, realized weights, and
+  transactions.
+- Review risk views: drawdown, worst periods, rolling risk, stress scenarios,
+  exposure, and concentration.
+- Compare simple educational strategy rules generated without lookahead.
+- Use deterministic artificial demo data by default in the web app.
+
+## Out Of Scope
+
+No investment recommendations, ML, prediction models, broker integration,
+automatic trading, authentication, databases, deployment, Docker, payments,
+taxes, leverage, shorting, or advanced execution modeling.
+
+## Version 1.0
+
+Version 1.0 makes `frontend/ + backend/api/` the primary UI and documents
+Streamlit as legacy. It improves layout, navigation, empty/loading/error states,
+metric cards, charts, tables, and educational copy without changing calculation
+behavior.

@@ -64,3 +64,108 @@ export type BacktestResponse = {
   annual_returns: AnnualReturnPoint[];
   benchmark_values: TimeSeriesPoint[] | null;
 };
+
+export type RiskRequest = BacktestRequest & {
+  rolling_window: number;
+  top_n_periods: number;
+};
+
+export type DrawdownPeriodResponse = {
+  start: string;
+  trough: string;
+  recovery: string | null;
+  depth: number;
+  duration_days: number;
+  recovered: boolean;
+};
+
+export type PeriodReturnResponse = {
+  period: string;
+  value: number;
+};
+
+export type StressTestResponse = {
+  scenario: string;
+  description: string;
+  portfolio_impact: number;
+};
+
+export type ExposureResponse = {
+  group: string;
+  weight: number;
+};
+
+export type ConcentrationResponse = {
+  asset: string;
+  weight: number;
+  cumulative_weight: number;
+};
+
+export type RiskResponse = {
+  data_mode: DataMode;
+  used_demo_data: boolean;
+  drawdown: TimeSeriesPoint[];
+  max_drawdown_period: DrawdownPeriodResponse;
+  top_drawdown_periods: DrawdownPeriodResponse[];
+  worst_months: PeriodReturnResponse[];
+  worst_years: PeriodReturnResponse[];
+  rolling_volatility: TimeSeriesPoint[];
+  rolling_correlation: TimeSeriesPoint[] | null;
+  stress_tests: StressTestResponse[];
+  exposure_by_asset_class: ExposureResponse[];
+  exposure_by_region: ExposureResponse[];
+  exposure_by_style: ExposureResponse[];
+  concentration: ConcentrationResponse[];
+};
+
+export type StrategyType =
+  | "buy-and-hold"
+  | "periodic-rebalance"
+  | "momentum-12m"
+  | "trend-following"
+  | "volatility-targeting"
+  | "inverse-volatility";
+
+export type StrategyParametersRequest = {
+  strategy_type: StrategyType;
+  rebalance_frequency: RebalanceFrequency;
+  lookback_periods: number;
+  top_n: number;
+  trend_window: number;
+  volatility_window: number;
+  target_volatility: number;
+  cash_like_asset: string | null;
+};
+
+export type StrategyComparisonRequest = BacktestRequest & {
+  strategies: StrategyParametersRequest[];
+};
+
+export type StrategyComparisonRow = {
+  strategy: string;
+  final_value: number;
+  total_return: number;
+  cagr: number;
+  annualized_volatility: number;
+  max_drawdown: number;
+  sharpe_ratio: number;
+  sortino_ratio: number;
+  calmar_ratio: number;
+  transaction_costs: number;
+};
+
+export type StrategyRunResponse = {
+  strategy_type: StrategyType;
+  name: string;
+  portfolio_values: TimeSeriesPoint[];
+  drawdown: TimeSeriesPoint[];
+  metrics: BacktestMetrics;
+  transactions: TransactionPoint[];
+};
+
+export type StrategyComparisonResponse = {
+  data_mode: DataMode;
+  used_demo_data: boolean;
+  comparison: StrategyComparisonRow[];
+  runs: StrategyRunResponse[];
+};

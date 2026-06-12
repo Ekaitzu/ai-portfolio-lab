@@ -1,4 +1,12 @@
-import type { AssetsResponse, BacktestRequest, BacktestResponse } from "@/lib/types";
+import type {
+  AssetsResponse,
+  BacktestRequest,
+  BacktestResponse,
+  RiskRequest,
+  RiskResponse,
+  StrategyComparisonRequest,
+  StrategyComparisonResponse,
+} from "@/lib/types";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000/api";
@@ -51,6 +59,22 @@ export function getAssets(): Promise<AssetsResponse> {
 
 export function runBacktest(request: BacktestRequest): Promise<BacktestResponse> {
   return requestJson<BacktestResponse>("/backtest", {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+}
+
+export function runRiskAnalysis(request: RiskRequest): Promise<RiskResponse> {
+  return requestJson<RiskResponse>("/risk", {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+}
+
+export function compareStrategies(
+  request: StrategyComparisonRequest,
+): Promise<StrategyComparisonResponse> {
+  return requestJson<StrategyComparisonResponse>("/strategies/compare", {
     method: "POST",
     body: JSON.stringify(request),
   });

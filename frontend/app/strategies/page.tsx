@@ -1,11 +1,22 @@
-import { PlaceholderPage } from "@/components/layout/placeholder-page";
+import { StrategyComparison } from "@/components/forms/strategy-comparison";
 
 export default function StrategiesPage() {
   return (
-    <PlaceholderPage
-      eyebrow="Strategy lab"
-      title="Strategy comparison is planned after the API foundation"
-      body="The existing Strategy Lab still works in Streamlit. v0.8 does not add new strategies, predictions, optimization, or recommendations."
-    />
+    <div className="space-y-6">
+      <section>
+        <p className="text-sm font-medium uppercase tracking-[0.18em] text-teal-700">
+          Strategy Lab
+        </p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">
+          Compare educational strategy rules
+        </h1>
+        <p className="mt-3 max-w-3xl text-slate-600">
+          Use the existing Python strategy engine to compare historical value
+          curves, drawdowns, and metrics. These are educational simulations, not
+          recommendations.
+        </p>
+      </section>
+      <StrategyComparison />
+    </div>
   );
 }

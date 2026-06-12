@@ -21,5 +21,13 @@ Version 0.5 extends risk views using time-weighted returns for drawdowns, worst
 periods, and rolling portfolio risk. Stress scenarios are deterministic shocks,
 not forecasts. Exposure metadata is approximate and educational.
 
+Version 0.6 adds simple strategy comparisons. Strategy signals use only prior
+observed data before the trade date, but they are educational rules rather than
+predictions, recommendations, or trading instructions.
+
+Version 0.7 changes presentation only. It improves navigation, copy, and
+dashboard layout while preserving existing data, backtesting, risk, strategy,
+and metric assumptions.
+
 Future financial features must document assumptions clearly and include tests
 for calculation behavior.

@@ -3,10 +3,10 @@
 AI Portfolio Lab is an educational Python and Streamlit project for portfolio
 analysis experiments.
 
-Version 0.5 adds an educational Risk Dashboard over the existing data and
-backtesting engines. It does not implement Strategy Lab, optimization, machine
-learning, recommendations, broker integration, FastAPI, Docker, or trading
-automation.
+Version 0.7 redesigns the Streamlit product experience over the existing data,
+backtesting, risk, and strategy layers. It does not change financial
+calculations, add optimization, machine learning, recommendations, broker
+integration, FastAPI, Docker, or trading automation.
 
 ## Setup
 
@@ -40,7 +40,10 @@ uv run streamlit run app/streamlit_app.py
 - `src/ai_portfolio_lab/domain/` contains shared portfolio domain objects.
 - `src/ai_portfolio_lab/risk/` contains drawdown, worst-period, rolling,
   stress-test, exposure, and concentration helpers.
-- `src/ai_portfolio_lab/ui/` contains Streamlit input and presentation helpers.
+- `src/ai_portfolio_lab/strategies/` contains no-lookahead educational strategy
+  schedule generators and comparison helpers.
+- `src/ai_portfolio_lab/ui/` contains Streamlit input, theme, component, copy,
+  table, and presentation helpers.
 - `tests/` contains automated tests.
 - `docs/` contains concise project documentation.
 
@@ -68,3 +71,15 @@ history.
 The v0.5 risk views use time-weighted returns for drawdowns and period analysis
 so external cash flows do not distort risk charts. Stress scenarios and exposure
 metadata are simple, deterministic, and educational.
+
+## Strategy Lab Note
+
+The v0.6 Strategy Lab compares simple educational strategies by generating
+target-weight schedules that use only prior observed data. These are not
+predictions, recommendations, or trading instructions.
+
+## Product Redesign Note
+
+The v0.7 Streamlit redesign improves navigation, layout, metric cards, banners,
+empty states, and methodology copy. It is a UI/UX release only and preserves the
+existing calculation behavior.

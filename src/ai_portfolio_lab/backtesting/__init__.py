@@ -9,6 +9,7 @@ from ai_portfolio_lab.backtesting.engine import (
     BacktestResult,
     RebalanceFrequency,
     run_backtest,
+    run_backtest_with_weight_schedule,
 )
 from ai_portfolio_lab.backtesting.metrics import (
     PortfolioMetrics,
@@ -24,4 +25,5 @@ __all__ = [
     "calculate_portfolio_metrics",
     "calculate_transaction_cost",
     "run_backtest",
+    "run_backtest_with_weight_schedule",
 ]

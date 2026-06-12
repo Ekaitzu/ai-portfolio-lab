@@ -6,4 +6,4 @@ def test_app_metadata_matches_package_constants() -> None:
 
     assert metadata.name == APP_NAME
     assert metadata.version == APP_VERSION
-    assert "risk dashboard" in metadata.summary.lower()
+    assert "streamlit ui" in metadata.summary.lower()

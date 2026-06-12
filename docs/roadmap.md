@@ -33,6 +33,20 @@
   scenarios, exposure, and concentration.
 - Keep risk calculations in package modules rather than Streamlit pages.
 
+## Version 0.6
+
+- Add a thin Streamlit Strategy Lab over existing cleaned prices and settings.
+- Add tested no-lookahead schedule generators for simple educational strategies.
+- Reuse the backtesting engine for transaction costs, cash flows, metrics, and
+  risk views.
+
+## Version 0.7
+
+- Redesign the Streamlit navigation, page structure, cards, banners, tables, and
+  methodology copy.
+- Add reusable UI theme, component, copy, and table helpers.
+- Preserve existing data, backtesting, risk, strategy, and metric behavior.
+
 ## Later Versions
 
 - Add sample data workflows.

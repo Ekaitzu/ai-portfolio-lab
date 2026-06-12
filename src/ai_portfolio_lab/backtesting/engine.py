@@ -15,6 +15,7 @@ from ai_portfolio_lab.backtesting.metrics import (
 from ai_portfolio_lab.domain.portfolio import PortfolioAllocation
 
 RebalanceFrequency = Literal["none", "monthly", "quarterly", "yearly"]
+_WEIGHT_TOLERANCE = 1e-6
 _TRANSACTION_COLUMNS = [
     "date",
     "asset",
@@ -87,7 +88,18 @@ def run_backtest(prices: pd.DataFrame, config: BacktestConfig) -> BacktestResult
     _validate_price_data(prices, allocation.assets, config.benchmark_symbol)
 
     cost_model = TransactionCostModel(config.transaction_cost_rate)
-    simulation = _simulate_portfolio(prices, config, allocation, cost_model)
+    schedule = _static_weight_schedule(
+        dates=pd.DatetimeIndex(prices.index),
+        allocation=allocation,
+        frequency=config.rebalance_frequency,
+    )
+    simulation = _simulate_portfolio_with_schedule(
+        prices,
+        config,
+        schedule,
+        cost_model,
+        rebalance_reason="rebalance",
+    )
     metrics = calculate_portfolio_metrics(
         simulation.returns,
         risk_free_rate=config.risk_free_rate,
@@ -105,26 +117,63 @@ def run_backtest(prices: pd.DataFrame, config: BacktestConfig) -> BacktestResult
     )
 
 
-def _simulate_portfolio(
+def run_backtest_with_weight_schedule(
     prices: pd.DataFrame,
     config: BacktestConfig,
-    allocation: PortfolioAllocation,
+    weight_schedule: pd.DataFrame,
+) -> BacktestResult:
+    """Run a deterministic backtest with explicit target weights by date."""
+    schedule = _validate_weight_schedule(weight_schedule, prices)
+    assets = tuple(str(column) for column in schedule.columns)
+    _validate_price_data(prices, assets, config.benchmark_symbol)
+
+    cost_model = TransactionCostModel(config.transaction_cost_rate)
+    simulation = _simulate_portfolio_with_schedule(
+        prices,
+        config,
+        schedule,
+        cost_model,
+        rebalance_reason="strategy",
+    )
+    metrics = calculate_portfolio_metrics(
+        simulation.returns,
+        risk_free_rate=config.risk_free_rate,
+        annualization_periods=config.annualization_periods,
+    )
+    benchmark_values = _simulate_benchmark(prices, config, cost_model)
+
+    return BacktestResult(
+        portfolio_values=simulation.portfolio_values,
+        returns=simulation.returns,
+        weights=simulation.weights,
+        transactions=simulation.transactions,
+        metrics=metrics,
+        benchmark_values=benchmark_values,
+    )
+
+
+def _simulate_portfolio_with_schedule(
+    prices: pd.DataFrame,
+    config: BacktestConfig,
+    weight_schedule: pd.DataFrame,
     cost_model: TransactionCostModel,
+    rebalance_reason: str,
 ) -> _SimulationResult:
     dates = pd.DatetimeIndex(prices.index)
-    assets = allocation.assets
+    assets = tuple(str(column) for column in weight_schedule.columns)
     asset_prices = prices.loc[:, list(assets)].astype(float)
-    rebalance_dates = _scheduled_rebalance_dates(dates, config.rebalance_frequency)
+    schedule_dates = {pd.Timestamp(date) for date in weight_schedule.index}
     cash_flow_dates = _scheduled_cash_flow_dates(dates, config)
 
     transactions: list[dict[str, object]] = []
     first_date = pd.Timestamp(dates[0])
     first_prices = cast(pd.Series, asset_prices.loc[first_date])
     zero_values = pd.Series(0.0, index=list(assets), dtype=float)
+    current_target_weights = _target_weights_for_date(weight_schedule, first_date)
     first_values = _trade_to_target_values(
         current_values=zero_values,
         available_value=float(config.initial_capital),
-        allocation=allocation,
+        target_weights=current_target_weights,
         prices=first_prices,
         date=first_date,
         reason="initial",
@@ -151,17 +200,21 @@ def _simulate_portfolio(
         withdrawal = (
             float(config.monthly_withdrawal) if timestamp in cash_flow_dates else 0.0
         )
-        is_rebalance_date = timestamp in rebalance_dates
+        is_schedule_date = timestamp in schedule_dates
         net_external_flow = contribution - withdrawal
 
-        if is_rebalance_date:
+        if is_schedule_date:
+            current_target_weights = _target_weights_for_date(
+                weight_schedule,
+                timestamp,
+            )
             end_values = _trade_to_target_values(
                 current_values=pre_event_values,
                 available_value=pre_event_value + net_external_flow,
-                allocation=allocation,
+                target_weights=current_target_weights,
                 prices=current_prices,
                 date=timestamp,
-                reason="rebalance",
+                reason=rebalance_reason,
                 cost_model=cost_model,
                 transactions=transactions,
             )
@@ -171,7 +224,7 @@ def _simulate_portfolio(
                 end_values = _buy_by_target_weights(
                     current_values=end_values,
                     contribution=contribution,
-                    allocation=allocation,
+                    target_weights=current_target_weights,
                     prices=current_prices,
                     date=timestamp,
                     cost_model=cost_model,
@@ -236,11 +289,31 @@ def _simulate_benchmark(
     return benchmark_simulation.portfolio_values.rename("benchmark_value")
 
 
+def _simulate_portfolio(
+    prices: pd.DataFrame,
+    config: BacktestConfig,
+    allocation: PortfolioAllocation,
+    cost_model: TransactionCostModel,
+) -> _SimulationResult:
+    schedule = _static_weight_schedule(
+        dates=pd.DatetimeIndex(prices.index),
+        allocation=allocation,
+        frequency=config.rebalance_frequency,
+    )
+    return _simulate_portfolio_with_schedule(
+        prices,
+        config,
+        schedule,
+        cost_model,
+        rebalance_reason="rebalance",
+    )
+
+
 def _trade_to_target_values(
     *,
     current_values: pd.Series,
     available_value: float,
-    allocation: PortfolioAllocation,
+    target_weights: pd.Series,
     prices: pd.Series,
     date: pd.Timestamp,
     reason: str,
@@ -250,7 +323,7 @@ def _trade_to_target_values(
     if available_value <= 0:
         raise ValueError("Portfolio value must remain positive after cash flows.")
 
-    target_weights = allocation.as_series().reindex(current_values.index)
+    target_weights = target_weights.reindex(current_values.index).astype(float)
     final_value = _solve_final_target_value(
         current_values=current_values,
         target_weights=target_weights,
@@ -274,14 +347,14 @@ def _buy_by_target_weights(
     *,
     current_values: pd.Series,
     contribution: float,
-    allocation: PortfolioAllocation,
+    target_weights: pd.Series,
     prices: pd.Series,
     date: pd.Timestamp,
     cost_model: TransactionCostModel,
     transactions: list[dict[str, object]],
 ) -> pd.Series:
     gross_trade_value = contribution / (1.0 + cost_model.rate)
-    target_weights = allocation.as_series().reindex(current_values.index)
+    target_weights = target_weights.reindex(current_values.index).astype(float)
     trade_values = target_weights * gross_trade_value
     _append_transactions(
         transactions,
@@ -322,6 +395,83 @@ def _withdraw_pro_rata(
         reason="withdrawal",
     )
     return end_values.clip(lower=0.0).astype(float)
+
+
+def _static_weight_schedule(
+    *,
+    dates: pd.DatetimeIndex,
+    allocation: PortfolioAllocation,
+    frequency: RebalanceFrequency,
+) -> pd.DataFrame:
+    schedule_dates = [pd.Timestamp(dates[0])]
+    schedule_dates.extend(sorted(_scheduled_rebalance_dates(dates, frequency)))
+    weights = allocation.as_series()
+    rows = [weights for _ in schedule_dates]
+    schedule = pd.DataFrame(rows, index=pd.DatetimeIndex(schedule_dates))
+    schedule.index.name = "date"
+    return schedule.astype(float)
+
+
+def _validate_weight_schedule(
+    weight_schedule: pd.DataFrame,
+    prices: pd.DataFrame,
+) -> pd.DataFrame:
+    if prices.empty:
+        raise ValueError("Price data cannot be empty.")
+    if not isinstance(prices.index, pd.DatetimeIndex):
+        raise ValueError("Price data index must be a DatetimeIndex.")
+    if weight_schedule.empty:
+        raise ValueError("Weight schedule cannot be empty.")
+    if not isinstance(weight_schedule.index, pd.DatetimeIndex):
+        raise ValueError("Weight schedule index must be a DatetimeIndex.")
+    if weight_schedule.index.has_duplicates:
+        raise ValueError("Weight schedule cannot contain duplicate dates.")
+    if not weight_schedule.index.is_monotonic_increasing:
+        raise ValueError("Weight schedule must be sorted ascending.")
+    if len(weight_schedule.columns) == 0:
+        raise ValueError("Weight schedule must contain at least one asset.")
+
+    columns = [str(column).strip() for column in weight_schedule.columns]
+    if any(not column for column in columns):
+        raise ValueError("Weight schedule contains an empty asset symbol.")
+    if len(set(columns)) != len(columns):
+        raise ValueError("Weight schedule contains duplicate asset columns.")
+
+    schedule = weight_schedule.copy()
+    schedule.columns = columns
+    schedule.index = pd.DatetimeIndex(schedule.index)
+    schedule.index.name = "date"
+
+    price_dates = pd.DatetimeIndex(prices.index)
+    missing_dates = schedule.index.difference(price_dates)
+    if not missing_dates.empty:
+        raise ValueError("Weight schedule dates must exist in price data.")
+    if pd.Timestamp(schedule.index[0]) != pd.Timestamp(price_dates[0]):
+        raise ValueError("Weight schedule must include the first price date.")
+
+    numeric_schedule = schedule.astype(float)
+    if numeric_schedule.isna().any().any():
+        raise ValueError("Weight schedule cannot contain missing values.")
+    values = numeric_schedule.to_numpy(dtype=float)
+    if not np.isfinite(values).all():
+        raise ValueError("Weight schedule cannot contain non-finite values.")
+    if (values < -_WEIGHT_TOLERANCE).any():
+        raise ValueError("Weight schedule weights must be non-negative.")
+
+    row_sums = numeric_schedule.sum(axis=1).to_numpy(dtype=float)
+    if not np.allclose(row_sums, 1.0, atol=_WEIGHT_TOLERANCE):
+        raise ValueError("Weight schedule rows must sum to 1.0.")
+
+    return numeric_schedule.clip(lower=0.0).astype(float)
+
+
+def _target_weights_for_date(
+    weight_schedule: pd.DataFrame,
+    date: pd.Timestamp,
+) -> pd.Series:
+    target_weights = cast(pd.Series, weight_schedule.loc[date]).astype(float)
+    target_weights.name = "target_weight"
+    return target_weights
 
 
 def _solve_final_target_value(

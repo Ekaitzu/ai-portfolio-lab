@@ -1,4 +1,4 @@
-"""Risk Dashboard page for the Streamlit MVP."""
+"""Risk Dashboard page for the Streamlit application."""
 
 from typing import Any
 
@@ -20,16 +20,37 @@ from ai_portfolio_lab.risk import (
     get_worst_years,
     run_stress_tests,
 )
+from ai_portfolio_lab.ui import (
+    DEMO_DATA_WARNING,
+    EDUCATIONAL_DISCLAIMER,
+    configure_page,
+    empty_state_for,
+    format_concentration_frame,
+    format_drawdown_periods_frame,
+    format_exposure_frame,
+    format_return_periods_frame,
+    format_stress_results_frame,
+    metric_card,
+    render_banner,
+    render_empty_state,
+    render_metric_cards,
+    render_page_header,
+    render_section_header,
+)
 
 
 def main() -> None:
     """Render risk views from the latest saved backtest result."""
-    st.set_page_config(page_title="Risk Dashboard", layout="wide")
-    st.title("Risk Dashboard")
-    st.warning(
-        "Educational risk analysis only. This page is not financial advice and "
-        "does not provide trading instructions."
+    configure_page("Risk Dashboard")
+    render_page_header(
+        title="Risk Dashboard",
+        eyebrow="Step 3 - Scenario analysis",
+        body=(
+            "Review drawdowns, difficult periods, rolling risk, stress scenarios, "
+            "and approximate exposure for the latest historical simulation."
+        ),
     )
+    render_banner("warning", "Educational use only", EDUCATIONAL_DISCLAIMER)
 
     result = st.session_state.get("latest_backtest_result")
     prices = st.session_state.get("latest_prices")
@@ -37,28 +58,34 @@ def main() -> None:
     used_demo_data = bool(st.session_state.get("latest_used_demo_data", False))
 
     if not isinstance(result, BacktestResult) or not isinstance(prices, pd.DataFrame):
-        st.info("Run a backtest first, then return here to review risk views.")
+        render_empty_state(empty_state_for("risk_dashboard"))
         return
     if not isinstance(settings, dict):
-        st.info(
-            "Backtest settings are missing. Save settings and run a backtest again."
+        render_banner(
+            "error",
+            "Settings are missing",
+            "Return to Portfolio Setup and run a historical simulation again.",
         )
         return
 
     if used_demo_data:
-        st.warning(
-            "Demo data was used for the latest backtest. Prices are artificial, "
-            "not real market history, and outputs are only for app demonstration."
-        )
+        render_banner("warning", "Demo data fallback", DEMO_DATA_WARNING)
 
     weights = _extract_weights(settings)
     benchmark_symbol = _extract_benchmark_symbol(settings)
 
-    _render_drawdowns(result)
-    _render_worst_periods(result)
-    _render_rolling_metrics(result, prices, benchmark_symbol)
-    _render_stress_tests(weights)
-    _render_exposure(weights)
+    drawdown_tab, rolling_tab, stress_tab, exposure_tab = st.tabs(
+        ["Drawdowns", "Rolling Risk", "Stress Scenarios", "Exposure"]
+    )
+    with drawdown_tab:
+        _render_drawdowns(result)
+        _render_worst_periods(result)
+    with rolling_tab:
+        _render_rolling_metrics(result, prices, benchmark_symbol)
+    with stress_tab:
+        _render_stress_tests(weights)
+    with exposure_tab:
+        _render_exposure(weights)
 
 
 def _extract_weights(settings: dict[str, Any]) -> dict[str, float]:
@@ -81,42 +108,60 @@ def _extract_benchmark_symbol(settings: dict[str, Any]) -> str | None:
 
 
 def _render_drawdowns(result: BacktestResult) -> None:
-    st.subheader("Drawdowns")
+    render_section_header(
+        "Drawdown Analysis",
+        "Drawdowns use time-weighted returns so cash flows do not distort the chart.",
+    )
     drawdown = calculate_drawdown_series(result.returns)
     st.line_chart(drawdown)
-    st.caption("Drawdown is based on time-weighted returns, not account cash flows.")
 
     max_period = get_max_drawdown_period(result.returns)
-    left, middle, right = st.columns(3)
-    left.metric("Max drawdown", _format_percent(max_period.depth))
-    middle.metric("Trough", _format_date(max_period.trough))
-    right.metric("Duration", f"{max_period.duration_days} days")
+    render_metric_cards(
+        [
+            metric_card("Max drawdown", max_period.depth, style="percent"),
+            metric_card(
+                "Trough",
+                max_period.trough.strftime("%Y-%m-%d"),
+                caption="Deepest point",
+            ),
+            metric_card(
+                "Duration",
+                max_period.duration_days,
+                style="integer",
+                caption="Calendar days",
+            ),
+        ],
+        columns=3,
+    )
     if max_period.recovered and max_period.recovery is not None:
-        st.caption(f"Recovered on {_format_date(max_period.recovery)}.")
+        st.caption(f"Recovered on {max_period.recovery.strftime('%Y-%m-%d')}.")
     else:
         st.caption("The max drawdown period had not recovered by the final date.")
 
     top_periods = get_top_drawdown_periods(result.returns)
-    st.subheader("Top Drawdown Periods")
+    render_section_header("Top Drawdown Periods")
     if top_periods.empty:
         st.info("No drawdown periods were found.")
     else:
-        st.dataframe(_format_drawdown_periods(top_periods), hide_index=True)
+        st.dataframe(format_drawdown_periods_frame(top_periods), hide_index=True)
 
 
 def _render_worst_periods(result: BacktestResult) -> None:
-    st.subheader("Worst Periods")
+    render_section_header(
+        "Worst Periods",
+        "Monthly and yearly periods are compounded from time-weighted returns.",
+    )
     left, right = st.columns(2)
     with left:
         st.write("Worst Months")
         st.dataframe(
-            _format_return_periods(get_worst_months(result.returns)),
+            format_return_periods_frame(get_worst_months(result.returns)),
             hide_index=True,
         )
     with right:
         st.write("Worst Years")
         st.dataframe(
-            _format_return_periods(get_worst_years(result.returns)),
+            format_return_periods_frame(get_worst_years(result.returns)),
             hide_index=True,
         )
 
@@ -126,7 +171,10 @@ def _render_rolling_metrics(
     prices: pd.DataFrame,
     benchmark_symbol: str | None,
 ) -> None:
-    st.subheader("Rolling Metrics")
+    render_section_header(
+        "Rolling Risk",
+        "Rolling views show how risk estimates evolve through the simulation.",
+    )
     window = int(st.selectbox("Rolling window", options=[63, 252], index=0))
 
     rolling_volatility = calculate_rolling_volatility(result.returns, window=window)
@@ -134,9 +182,7 @@ def _render_rolling_metrics(
     st.line_chart(rolling_volatility)
 
     if benchmark_symbol is None:
-        st.caption(
-            "Choose a benchmark in Portfolio Builder to view rolling correlation."
-        )
+        st.caption("Choose a benchmark in Portfolio Setup to view rolling correlation.")
         return
     if benchmark_symbol not in prices.columns:
         st.caption("Benchmark prices are unavailable for rolling correlation.")
@@ -153,19 +199,25 @@ def _render_rolling_metrics(
 
 
 def _render_stress_tests(weights: dict[str, float]) -> None:
-    st.subheader("Stress Scenarios")
+    render_section_header(
+        "Stress Scenarios",
+        "Transparent deterministic shocks for educational scenario analysis.",
+    )
     if not weights:
         st.info("Target weights are unavailable for stress scenarios.")
         return
 
     scenarios = get_default_stress_scenarios()
     stress_results = run_stress_tests(weights, scenarios)
-    st.dataframe(_format_stress_results(stress_results), hide_index=True)
+    st.dataframe(format_stress_results_frame(stress_results), hide_index=True)
     st.caption("Stress scenarios are deterministic shocks, not forecasts.")
 
 
 def _render_exposure(weights: dict[str, float]) -> None:
-    st.subheader("Exposure And Concentration")
+    render_section_header(
+        "Exposure And Concentration",
+        "Approximate educational classifications for the selected assets.",
+    )
     if not weights:
         st.info("Target weights are unavailable for exposure views.")
         return
@@ -178,68 +230,13 @@ def _render_exposure(weights: dict[str, float]) -> None:
     ):
         with tab:
             exposure = aggregate_exposure(weights, group_by=group_by)
-            st.dataframe(_format_exposure(exposure), hide_index=True)
+            st.dataframe(format_exposure_frame(exposure), hide_index=True)
             st.bar_chart(exposure.set_index("group"))
 
     with tabs[3]:
-        st.dataframe(_format_concentration(calculate_concentration(weights)))
+        st.dataframe(format_concentration_frame(calculate_concentration(weights)))
 
     st.caption("Exposure metadata is approximate and educational.")
-
-
-def _format_percent(value: float) -> str:
-    return f"{value:.2%}"
-
-
-def _format_date(value: pd.Timestamp) -> str:
-    return value.strftime("%Y-%m-%d")
-
-
-def _format_drawdown_periods(frame: pd.DataFrame) -> pd.DataFrame:
-    display = frame.copy()
-    for column in ("start", "trough", "recovery"):
-        if column in display.columns:
-            display[column] = display[column].map(
-                lambda value: (
-                    "" if pd.isna(value) else _format_date(pd.Timestamp(value))
-                )
-            )
-    if "depth" in display.columns:
-        display["depth"] = display["depth"].map(_format_percent)
-    return display
-
-
-def _format_return_periods(frame: pd.DataFrame) -> pd.DataFrame:
-    display = frame.copy()
-    if "return" in display.columns:
-        display["return"] = display["return"].map(_format_percent)
-    return display
-
-
-def _format_stress_results(frame: pd.DataFrame) -> pd.DataFrame:
-    display = frame.copy()
-    percent_columns = [
-        "portfolio_impact",
-        *[column for column in display.columns if column.endswith("_shock")],
-    ]
-    for column in percent_columns:
-        if column in display.columns:
-            display[column] = display[column].map(_format_percent)
-    return display
-
-
-def _format_exposure(frame: pd.DataFrame) -> pd.DataFrame:
-    frame = frame.copy()
-    frame["weight"] = frame["weight"].map(_format_percent)
-    return frame
-
-
-def _format_concentration(frame: pd.DataFrame) -> pd.DataFrame:
-    display = frame.copy()
-    for column in ("weight", "cumulative_weight"):
-        if column in display.columns:
-            display[column] = display[column].map(_format_percent)
-    return display
 
 
 if __name__ == "__main__":

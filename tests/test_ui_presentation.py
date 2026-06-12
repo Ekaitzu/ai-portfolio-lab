@@ -6,6 +6,7 @@ from ai_portfolio_lab.ui.presentation import (
     build_drawdown_series,
     format_metric_value,
     metrics_to_display_frame,
+    strategy_comparison_to_display_frame,
 )
 
 
@@ -74,3 +75,38 @@ def test_build_drawdown_series_is_not_improved_by_contributions() -> None:
     drawdown = build_drawdown_series(returns)
 
     assert drawdown.tolist() == [0.0, 0.0, 0.0]
+
+
+def test_strategy_comparison_to_display_frame_formats_values() -> None:
+    comparison = pd.DataFrame(
+        {
+            "strategy": ["Buy & Hold"],
+            "final_value": [1234.5],
+            "total_return": [0.2345],
+            "cagr": [0.10],
+            "annualized_volatility": [0.20],
+            "max_drawdown": [-0.15],
+            "sharpe_ratio": [1.234],
+            "sortino_ratio": [1.567],
+            "calmar_ratio": [0.667],
+            "transaction_costs": [12.3],
+        }
+    )
+
+    display = strategy_comparison_to_display_frame(comparison)
+
+    assert list(display.columns) == [
+        "Strategy",
+        "Final Value",
+        "Total Return",
+        "CAGR",
+        "Annualized Volatility",
+        "Max Drawdown",
+        "Sharpe Ratio",
+        "Sortino Ratio",
+        "Calmar Ratio",
+        "Transaction Costs",
+    ]
+    assert display.loc[0, "Final Value"] == "$1,234.50"
+    assert display.loc[0, "Total Return"] == "23.45%"
+    assert display.loc[0, "Sharpe Ratio"] == "1.23"

@@ -4,18 +4,24 @@ import { useState } from "react";
 
 import { MetricCard } from "@/components/cards/metric-card";
 import { TimeSeriesLineChart } from "@/components/charts/time-series-line-chart";
+import { MetricInfo } from "@/components/education/metric-info";
+import { ParameterInfo } from "@/components/education/parameter-info";
+import { StrategyEducationCard } from "@/components/education/strategy-education-card";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { StatusBanner } from "@/components/feedback/status-banner";
-import { PortfolioSettingsPanel } from "@/components/forms/portfolio-settings-panel";
 import { usePortfolioSettings } from "@/components/forms/use-portfolio-settings";
 import { SectionCard } from "@/components/layout/section-card";
+import { PortfolioSummary } from "@/components/portfolio/portfolio-summary";
 import { DataTable } from "@/components/tables/data-table";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { compareStrategies } from "@/lib/api";
+import { getStrategyEducation } from "@/lib/education/lookups";
+import { SUPPORTED_STRATEGY_TYPES } from "@/lib/education/validation";
 import { formatCurrency, formatPercent } from "@/lib/format";
+import type { ConfiguredResult } from "@/lib/portfolio-state";
 import type {
   RebalanceFrequency,
   StrategyComparisonResponse,
@@ -24,39 +30,6 @@ import type {
   StrategyType,
   TransactionPoint,
 } from "@/lib/types";
-
-const strategyOptions: { type: StrategyType; label: string; description: string }[] = [
-  {
-    type: "buy-and-hold",
-    label: "Buy & Hold",
-    description: "Initial allocation without scheduled rebalancing.",
-  },
-  {
-    type: "periodic-rebalance",
-    label: "Periodic Rebalance",
-    description: "Return to target weights on a fixed schedule.",
-  },
-  {
-    type: "momentum-12m",
-    label: "12-Month Momentum",
-    description: "Equal-weight top assets using prior trailing returns.",
-  },
-  {
-    type: "trend-following",
-    label: "Simple Trend Following",
-    description: "Prior moving-average signal with a defensive sleeve.",
-  },
-  {
-    type: "volatility-targeting",
-    label: "Volatility Targeting",
-    description: "Reduce exposure when prior realized volatility is high.",
-  },
-  {
-    type: "inverse-volatility",
-    label: "Inverse-Volatility",
-    description: "Simple trailing inverse-volatility allocation.",
-  },
-];
 
 const cashRequired = new Set<StrategyType>([
   "trend-following",
@@ -78,9 +51,36 @@ export function StrategyComparison() {
   const [volatilityWindow, setVolatilityWindow] = useState(63);
   const [targetVolatilityPercent, setTargetVolatilityPercent] = useState(10);
   const [cashLikeAsset, setCashLikeAsset] = useState("None");
-  const [result, setResult] = useState<StrategyComparisonResponse | null>(null);
+  const [result, setResult] =
+    useState<ConfiguredResult<StrategyComparisonResponse> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const strategyFingerprint = [
+    settings.fingerprint,
+    selectedStrategies.join(","),
+    strategyFrequency,
+    lookbackPeriods,
+    topN,
+    trendWindow,
+    volatilityWindow,
+    targetVolatilityPercent,
+    cashLikeAsset,
+  ].join("|");
+  const resultIsStale =
+    result !== null && result.fingerprint !== strategyFingerprint;
+
+  const includesMomentum = selectedStrategies.includes("momentum-12m");
+  const includesTrend = selectedStrategies.includes("trend-following");
+  const includesVolatilityTargeting =
+    selectedStrategies.includes("volatility-targeting");
+  const includesInverseVolatility =
+    selectedStrategies.includes("inverse-volatility");
+  const needsFrequency = selectedStrategies.some(
+    (strategy) => strategy !== "buy-and-hold",
+  );
+  const needsDefensiveHolding = selectedStrategies.some((strategyType) =>
+    cashRequired.has(strategyType),
+  );
 
   function toggleStrategy(strategyType: StrategyType): void {
     setSelectedStrategies((current) =>
@@ -94,14 +94,18 @@ export function StrategyComparison() {
     setError(null);
     setResult(null);
     if (selectedStrategies.length === 0) {
-      setError("Select at least one educational strategy.");
+      setError("Choose at least one educational approach.");
+      return;
+    }
+    if (needsDefensiveHolding && cashLikeAsset === "None") {
+      setError("Trend and volatility rules need a defensive holding.");
       return;
     }
     if (
-      cashLikeAsset === "None" &&
-      selectedStrategies.some((strategyType) => cashRequired.has(strategyType))
+      cashLikeAsset !== "None" &&
+      !settings.selectedSymbols.includes(cashLikeAsset)
     ) {
-      setError("Trend following and volatility targeting require a cash-like asset.");
+      setError("The defensive holding must be part of the saved portfolio.");
       return;
     }
 
@@ -113,15 +117,16 @@ export function StrategyComparison() {
 
     setIsLoading(true);
     try {
-      setResult(
-        await compareStrategies({
+      setResult({
+        fingerprint: strategyFingerprint,
+        value: await compareStrategies({
           ...request,
           strategies: selectedStrategies.map(buildStrategyParameters),
         }),
-      );
+      });
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Strategy comparison failed.",
+        caught instanceof Error ? caught.message : "Approach comparison failed.",
       );
     } finally {
       setIsLoading(false);
@@ -146,132 +151,203 @@ export function StrategyComparison() {
   return (
     <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
       <section className="space-y-4">
-        <PortfolioSettingsPanel settings={settings} title="Strategy settings" />
+        <PortfolioSummary title="Portfolio used for approach comparison" />
         <Card>
           <CardHeader>
-            <CardTitle>Strategy selection</CardTitle>
+            <CardTitle>Approaches to compare</CardTitle>
+            <p className="text-sm leading-6 text-slate-500">
+              These are educational rules, not recommendations or forecasts.
+            </p>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-2">
-              {strategyOptions.map((option) => (
-                <label
-                  key={option.type}
-                  className="rounded-md border border-slate-200 bg-white p-3 text-sm"
-                >
-                  <span className="flex items-center gap-2 font-medium text-slate-950">
-                    <input
-                      type="checkbox"
-                      checked={selectedStrategies.includes(option.type)}
-                      onChange={() => toggleStrategy(option.type)}
-                    />
-                    {option.label}
-                  </span>
-                  <span className="mt-1 block text-slate-500">
-                    {option.description}
-                  </span>
-                </label>
-              ))}
+              {SUPPORTED_STRATEGY_TYPES.map((strategyType) => {
+                const education = getStrategyEducation(strategyType);
+                return (
+                  <div
+                    key={strategyType}
+                    className="rounded-md border border-slate-200 bg-white p-3 text-sm"
+                  >
+                    <label className="flex items-center gap-2 font-medium text-slate-950">
+                      <input
+                        type="checkbox"
+                        checked={selectedStrategies.includes(strategyType)}
+                        onChange={() => toggleStrategy(strategyType)}
+                      />
+                      {education.title}
+                    </label>
+                    <div className="mt-3">
+                      <StrategyEducationCard
+                        strategyType={strategyType}
+                        selected={selectedStrategies.includes(strategyType)}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1 text-sm text-slate-600">
-                Strategy frequency
-                <select
-                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
-                  value={strategyFrequency}
-                  onChange={(event) =>
-                    setStrategyFrequency(event.target.value as RebalanceFrequency)
-                  }
-                >
-                  <option value="monthly">Monthly</option>
-                  <option value="quarterly">Quarterly</option>
-                  <option value="yearly">Yearly</option>
-                </select>
-              </label>
-              <label className="space-y-1 text-sm text-slate-600">
-                Cash-like asset
-                <select
-                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
-                  value={cashLikeAsset}
-                  onChange={(event) => setCashLikeAsset(event.target.value)}
-                >
-                  <option value="None">None</option>
-                  {settings.selectedSymbols.map((symbol) => (
-                    <option key={symbol} value={symbol}>
-                      {symbol}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="space-y-1 text-sm text-slate-600">
-                Momentum lookback sessions
-                <Input
-                  type="number"
-                  min={1}
-                  value={lookbackPeriods}
-                  onChange={(event) => setLookbackPeriods(Number(event.target.value))}
-                />
-              </label>
-              <label className="space-y-1 text-sm text-slate-600">
-                Momentum selected assets
-                <Input
-                  type="number"
-                  min={1}
-                  value={topN}
-                  onChange={(event) => setTopN(Number(event.target.value))}
-                />
-              </label>
-              <label className="space-y-1 text-sm text-slate-600">
-                Trend window sessions
-                <Input
-                  type="number"
-                  min={2}
-                  value={trendWindow}
-                  onChange={(event) => setTrendWindow(Number(event.target.value))}
-                />
-              </label>
-              <label className="space-y-1 text-sm text-slate-600">
-                Volatility window sessions
-                <Input
-                  type="number"
-                  min={2}
-                  value={volatilityWindow}
-                  onChange={(event) => setVolatilityWindow(Number(event.target.value))}
-                />
-              </label>
-              <label className="space-y-1 text-sm text-slate-600">
-                Target volatility (%)
-                <Input
-                  type="number"
-                  min={0.01}
-                  value={targetVolatilityPercent}
-                  onChange={(event) =>
-                    setTargetVolatilityPercent(Number(event.target.value))
-                  }
-                />
-              </label>
-            </div>
+            <details className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+              <summary className="cursor-pointer text-sm font-semibold text-slate-950">
+                Advanced approach settings
+              </summary>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                {needsFrequency ? (
+                  <div className="space-y-1 text-sm text-slate-600">
+                    <label>
+                      Strategy frequency
+                      <select
+                        className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+                        value={strategyFrequency}
+                        onChange={(event) =>
+                          setStrategyFrequency(
+                            event.target.value as RebalanceFrequency,
+                          )
+                        }
+                      >
+                        <option value="monthly">Monthly</option>
+                        <option value="quarterly">Quarterly</option>
+                        <option value="yearly">Yearly</option>
+                      </select>
+                    </label>
+                    <ParameterInfo parameterId="strategy_frequency" />
+                  </div>
+                ) : null}
+                {needsDefensiveHolding ? (
+                  <div className="space-y-1 text-sm text-slate-600">
+                    <label>
+                      Defensive holding
+                      <select
+                        className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+                        value={cashLikeAsset}
+                        onChange={(event) => setCashLikeAsset(event.target.value)}
+                      >
+                        <option value="None">None</option>
+                        {settings.selectedSymbols.map((symbol) => (
+                          <option key={symbol} value={symbol}>
+                            {settings.getAssetInfo(symbol)?.friendly_name ?? symbol} (
+                            {symbol})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <ParameterInfo parameterId="defensive_holding" />
+                  </div>
+                ) : null}
+                {includesMomentum ? (
+                  <>
+                    <div className="space-y-1 text-sm text-slate-600">
+                      <label>
+                        Past days used for momentum
+                        <Input
+                          type="number"
+                          min={1}
+                          value={lookbackPeriods}
+                          onChange={(event) =>
+                            setLookbackPeriods(Number(event.target.value))
+                          }
+                        />
+                      </label>
+                      <ParameterInfo parameterId="momentum_lookback" />
+                    </div>
+                    <div className="space-y-1 text-sm text-slate-600">
+                      <label>
+                        Assets included by the rule
+                        <Input
+                          type="number"
+                          min={1}
+                          value={topN}
+                          onChange={(event) => setTopN(Number(event.target.value))}
+                        />
+                      </label>
+                      <ParameterInfo parameterId="momentum_top_n" />
+                    </div>
+                  </>
+                ) : null}
+                {includesTrend ? (
+                  <div className="space-y-1 text-sm text-slate-600">
+                    <label>
+                      Trend average length
+                      <Input
+                        type="number"
+                        min={2}
+                        value={trendWindow}
+                        onChange={(event) =>
+                          setTrendWindow(Number(event.target.value))
+                        }
+                      />
+                    </label>
+                    <ParameterInfo parameterId="trend_window" />
+                  </div>
+                ) : null}
+                {includesVolatilityTargeting || includesInverseVolatility ? (
+                  <div className="space-y-1 text-sm text-slate-600">
+                    <label>
+                      Days used to estimate swings
+                      <Input
+                        type="number"
+                        min={2}
+                        value={volatilityWindow}
+                        onChange={(event) =>
+                          setVolatilityWindow(Number(event.target.value))
+                        }
+                      />
+                    </label>
+                    <ParameterInfo parameterId="volatility_window" />
+                  </div>
+                ) : null}
+                {includesVolatilityTargeting ? (
+                  <div className="space-y-1 text-sm text-slate-600">
+                    <label>
+                      Risk target (%)
+                      <Input
+                        type="number"
+                        min={0.01}
+                        value={targetVolatilityPercent}
+                        onChange={(event) =>
+                          setTargetVolatilityPercent(Number(event.target.value))
+                        }
+                      />
+                    </label>
+                    <ParameterInfo parameterId="volatility_target" />
+                  </div>
+                ) : null}
+              </div>
+            </details>
           </CardContent>
         </Card>
         {error ? (
           <StatusBanner
             tone="error"
-            title="Strategy comparison could not run"
+            title="Approach comparison could not run"
             description={error}
           />
         ) : null}
-        {isLoading ? <LoadingState label="Comparing educational strategies..." /> : null}
+        {isLoading ? <LoadingState label="Comparing educational approaches..." /> : null}
         <Button
           type="button"
           onClick={handleSubmit}
           disabled={isLoading}
           className="w-full sm:w-auto"
         >
-          {isLoading ? "Comparing..." : "Run Strategy Comparison"}
+          {isLoading ? "Comparing..." : "Run Approach Comparison"}
         </Button>
       </section>
 
       <section className="space-y-4">
-        {result ? <StrategyResults result={result} /> : <StrategyEmptyState />}
+        {result && !resultIsStale ? (
+          <StrategyResults result={result.value} />
+        ) : resultIsStale ? (
+          <>
+            <StatusBanner
+              title="Run needed"
+              description="Portfolio or approach settings changed after the last run. Run the comparison again to see current results."
+              tone="warning"
+            />
+            <StrategyEmptyState />
+          </>
+        ) : (
+          <StrategyEmptyState />
+        )}
       </section>
     </div>
   );
@@ -290,7 +366,7 @@ function StrategyResults({ result }: { result: StrategyComparisonResponse }) {
       ) : null}
       <div className="grid gap-4 sm:grid-cols-3">
         <MetricCard
-          label="Strategies"
+          label="Approaches"
           value={String(result.runs.length)}
           caption="Educational comparison"
           tone="accent"
@@ -299,12 +375,14 @@ function StrategyResults({ result }: { result: StrategyComparisonResponse }) {
           label="Reference final value"
           value={formatCurrency(firstRun.portfolio_values.at(-1)?.value ?? 0)}
           caption={firstRun.name}
+          info={<MetricInfo metricId="final_value" compact />}
         />
         <MetricCard
           label="Reference max drawdown"
           value={formatPercent(firstRun.metrics.max_drawdown)}
           caption="Time-weighted returns"
           tone="negative"
+          info={<MetricInfo metricId="max_drawdown" compact />}
         />
       </div>
 
@@ -312,6 +390,7 @@ function StrategyResults({ result }: { result: StrategyComparisonResponse }) {
         title="Comparison table"
         description="Existing portfolio metrics for each educational rule."
       >
+        <MetricInfo metricId="cagr" />
         <DataTable rows={result.comparison} columns={comparisonColumns} />
       </SectionCard>
 
@@ -319,6 +398,7 @@ function StrategyResults({ result }: { result: StrategyComparisonResponse }) {
         title="Portfolio value curves"
         description="Historical account-value paths for selected educational rules."
       >
+        <MetricInfo metricId="final_value" />
         <TimeSeriesLineChart
           series={result.runs.map((run) => ({
             name: run.name,
@@ -332,6 +412,7 @@ function StrategyResults({ result }: { result: StrategyComparisonResponse }) {
         title="Drawdown curves"
         description="Drawdowns derived from time-weighted returns."
       >
+        <MetricInfo metricId="max_drawdown" />
         <TimeSeriesLineChart
           series={result.runs.map((run) => ({
             name: run.name,
@@ -343,9 +424,10 @@ function StrategyResults({ result }: { result: StrategyComparisonResponse }) {
 
       <SectionCard
         title="Transaction logs"
-        description="Per-strategy transaction logs from the shared backtesting engine."
+        description="Per-approach transaction logs from the shared backtesting engine."
         contentClassName="space-y-3"
       >
+        <MetricInfo metricId="transaction_count" />
         {result.runs.map((run) => (
           <details key={run.name} className="rounded-md border border-slate-200 p-3">
             <summary className="cursor-pointer text-sm font-medium text-slate-950">
@@ -364,7 +446,7 @@ function StrategyResults({ result }: { result: StrategyComparisonResponse }) {
 function StrategyEmptyState() {
   return (
     <EmptyState
-      title="Strategy Lab ready"
+      title="Approach comparison ready"
       description="Run an educational comparison to inspect value curves, drawdowns, summary metrics, and transaction logs."
     />
   );
@@ -373,7 +455,7 @@ function StrategyEmptyState() {
 const comparisonColumns = [
   {
     key: "strategy",
-    header: "Strategy",
+    header: "Approach",
     render: (row: StrategyComparisonRow) => row.strategy,
   },
   {

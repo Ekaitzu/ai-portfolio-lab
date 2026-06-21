@@ -5,9 +5,9 @@ export default function RiskPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Risk dashboard"
-        title="Explore risk beyond headline return metrics."
-        description="Review drawdowns, difficult periods, rolling risk, scenario analysis, and approximate exposure using the existing Python risk engine."
+        eyebrow="Understand Risk"
+        title="Review risk for the saved portfolio."
+        description="Use the portfolio built on the simulation page to review drawdowns, difficult periods, scenario analysis, and approximate exposure."
       />
       <RiskDashboard />
     </div>

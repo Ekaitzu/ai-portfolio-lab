@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -6,6 +8,7 @@ type MetricCardProps = {
   value: string;
   caption?: string;
   tone?: "neutral" | "positive" | "negative" | "accent";
+  info?: ReactNode;
   className?: string;
 };
 
@@ -21,6 +24,7 @@ export function MetricCard({
   value,
   caption,
   tone = "neutral",
+  info,
   className,
 }: MetricCardProps) {
   return (
@@ -35,6 +39,7 @@ export function MetricCard({
           {value}
         </div>
         {caption ? <p className="mt-1 text-xs text-slate-500">{caption}</p> : null}
+        {info ? <div className="mt-3">{info}</div> : null}
       </CardContent>
     </Card>
   );

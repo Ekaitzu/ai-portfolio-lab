@@ -4,14 +4,15 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { Badge } from "@/components/ui/badge";
+import { APP_VERSION_LABEL } from "@/lib/app-metadata";
 import { cn } from "@/lib/utils";
 
 const navItems = [
   { href: "/", label: "Home" },
-  { href: "/backtest", label: "Historical Simulation" },
-  { href: "/risk", label: "Risk Dashboard" },
-  { href: "/strategies", label: "Strategy Lab" },
-  { href: "/methodology", label: "Methodology" },
+  { href: "/backtest", label: "Build & Simulate" },
+  { href: "/risk", label: "Understand Risk" },
+  { href: "/strategies", label: "Compare Approaches" },
+  { href: "/methodology", label: "Learn" },
 ];
 
 export function AppNav() {
@@ -33,7 +34,7 @@ export function AppNav() {
             </span>
           </span>
           <Badge className="hidden border-teal-100 bg-teal-50 text-teal-800 sm:inline-flex">
-            v1.0
+            {APP_VERSION_LABEL}
           </Badge>
         </Link>
 

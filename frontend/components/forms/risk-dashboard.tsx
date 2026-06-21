@@ -4,18 +4,21 @@ import { useState } from "react";
 
 import { MetricCard } from "@/components/cards/metric-card";
 import { TimeSeriesLineChart } from "@/components/charts/time-series-line-chart";
+import { MetricInfo } from "@/components/education/metric-info";
+import { ParameterInfo } from "@/components/education/parameter-info";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { StatusBanner } from "@/components/feedback/status-banner";
-import { PortfolioSettingsPanel } from "@/components/forms/portfolio-settings-panel";
 import { usePortfolioSettings } from "@/components/forms/use-portfolio-settings";
 import { SectionCard } from "@/components/layout/section-card";
+import { PortfolioSummary } from "@/components/portfolio/portfolio-summary";
 import { DataTable } from "@/components/tables/data-table";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { runRiskAnalysis } from "@/lib/api";
 import { formatPercent } from "@/lib/format";
+import type { ConfiguredResult } from "@/lib/portfolio-state";
 import type {
   ConcentrationResponse,
   DrawdownPeriodResponse,
@@ -29,9 +32,12 @@ export function RiskDashboard() {
   const settings = usePortfolioSettings();
   const [rollingWindow, setRollingWindow] = useState(63);
   const [topNPeriods, setTopNPeriods] = useState(5);
-  const [result, setResult] = useState<RiskResponse | null>(null);
+  const [result, setResult] = useState<ConfiguredResult<RiskResponse> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const analysisFingerprint = `${settings.fingerprint}|risk:${rollingWindow}:${topNPeriods}`;
+  const resultIsStale =
+    result !== null && result.fingerprint !== analysisFingerprint;
 
   async function handleSubmit(): Promise<void> {
     setError(null);
@@ -44,13 +50,14 @@ export function RiskDashboard() {
 
     setIsLoading(true);
     try {
-      setResult(
-        await runRiskAnalysis({
+      setResult({
+        fingerprint: analysisFingerprint,
+        value: await runRiskAnalysis({
           ...request,
           rolling_window: rollingWindow,
           top_n_periods: topNPeriods,
         }),
-      );
+      });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Risk analysis failed.");
     } finally {
@@ -61,34 +68,51 @@ export function RiskDashboard() {
   return (
     <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
       <section className="space-y-4">
-        <PortfolioSettingsPanel settings={settings} title="Risk settings" />
+        <PortfolioSummary title="Portfolio used for risk review" />
         <Card>
           <CardHeader>
-            <CardTitle>Risk controls</CardTitle>
+            <CardTitle>Risk review controls</CardTitle>
             <p className="text-sm leading-6 text-slate-500">
-              These controls affect presentation depth and rolling-window
-              analysis only.
+              Most users can keep these defaults. Open the section when you want
+              to change how much history or how many difficult periods are shown.
             </p>
           </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1 text-sm text-slate-600">
-              Rolling window
-              <Input
-                type="number"
-                min={2}
-                value={rollingWindow}
-                onChange={(event) => setRollingWindow(Number(event.target.value))}
-              />
-            </label>
-            <label className="space-y-1 text-sm text-slate-600">
-              Period rows
-              <Input
-                type="number"
-                min={1}
-                value={topNPeriods}
-                onChange={(event) => setTopNPeriods(Number(event.target.value))}
-              />
-            </label>
+          <CardContent>
+            <details className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+              <summary className="cursor-pointer text-sm font-semibold text-slate-950">
+                Advanced risk settings
+              </summary>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1 text-sm text-slate-600">
+                  <label>
+                    Lookback period for risk
+                    <Input
+                      type="number"
+                      min={2}
+                      value={rollingWindow}
+                      onChange={(event) =>
+                        setRollingWindow(Number(event.target.value))
+                      }
+                    />
+                  </label>
+                  <ParameterInfo parameterId="risk_lookback_window" />
+                </div>
+                <div className="space-y-1 text-sm text-slate-600">
+                  <label>
+                    Number of difficult periods to show
+                    <Input
+                      type="number"
+                      min={1}
+                      value={topNPeriods}
+                      onChange={(event) =>
+                        setTopNPeriods(Number(event.target.value))
+                      }
+                    />
+                  </label>
+                  <ParameterInfo parameterId="difficult_period_count" />
+                </div>
+              </div>
+            </details>
           </CardContent>
         </Card>
         {error ? (
@@ -105,12 +129,25 @@ export function RiskDashboard() {
           disabled={isLoading}
           className="w-full sm:w-auto"
         >
-          {isLoading ? "Analyzing..." : "Run Risk Analysis"}
+          {isLoading ? "Analyzing..." : "Run Risk Review"}
         </Button>
       </section>
 
       <section className="space-y-4">
-        {result ? <RiskResults result={result} /> : <RiskEmptyState />}
+        {result && !resultIsStale ? (
+          <RiskResults result={result.value} />
+        ) : resultIsStale ? (
+          <>
+            <StatusBanner
+              title="Run needed"
+              description="Portfolio or risk settings changed after the last run. Run the review again to see current results."
+              tone="warning"
+            />
+            <RiskEmptyState />
+          </>
+        ) : (
+          <RiskEmptyState />
+        )}
       </section>
     </div>
   );
@@ -132,12 +169,19 @@ function RiskResults({ result }: { result: RiskResponse }) {
           label="Max drawdown"
           value={formatPercent(maxPeriod.depth)}
           caption="From time-weighted returns"
+          info={<MetricInfo metricId="max_drawdown" compact />}
         />
-        <MetricCard label="Trough" value={maxPeriod.trough} caption="Deepest point" />
+        <MetricCard
+          label="Trough"
+          value={maxPeriod.trough}
+          caption="Deepest point"
+          info={<MetricInfo metricId="max_drawdown" compact />}
+        />
         <MetricCard
           label="Duration"
           value={`${maxPeriod.duration_days} days`}
           caption={maxPeriod.recovered ? "Recovered" : "Unrecovered"}
+          info={<MetricInfo metricId="max_drawdown" compact />}
         />
       </div>
 
@@ -145,6 +189,7 @@ function RiskResults({ result }: { result: RiskResponse }) {
         title="Drawdown"
         description="Built from time-weighted returns so cash flows do not distort the view."
       >
+        <MetricInfo metricId="max_drawdown" />
         <TimeSeriesLineChart
           series={[{ name: "Drawdown", data: result.drawdown }]}
           valueFormatter={formatPercent}
@@ -156,16 +201,22 @@ function RiskResults({ result }: { result: RiskResponse }) {
         description="Rolling volatility and optional benchmark correlation from existing risk helpers."
         contentClassName="space-y-4"
       >
+        <MetricInfo metricId="rolling_volatility" />
         <TimeSeriesLineChart
           series={[{ name: "Rolling volatility", data: result.rolling_volatility }]}
           valueFormatter={formatPercent}
         />
         {result.rolling_correlation ? (
-          <TimeSeriesLineChart
-            series={[{ name: "Rolling correlation", data: result.rolling_correlation }]}
-            valueFormatter={(value) => value.toFixed(2)}
-            heightClassName="h-64"
-          />
+          <>
+            <MetricInfo metricId="rolling_correlation" />
+            <TimeSeriesLineChart
+              series={[
+                { name: "Rolling correlation", data: result.rolling_correlation },
+              ]}
+              valueFormatter={(value) => value.toFixed(2)}
+              heightClassName="h-64"
+            />
+          </>
         ) : (
           <StatusBanner
             title="Benchmark optional"
@@ -179,6 +230,9 @@ function RiskResults({ result }: { result: RiskResponse }) {
         description="Time-weighted period analysis from the risk package."
         contentClassName="grid gap-4 xl:grid-cols-3"
       >
+        <div className="xl:col-span-3">
+          <MetricInfo metricId="annual_returns" />
+        </div>
         <DataTable
           rows={result.top_drawdown_periods}
           columns={drawdownColumns}
@@ -192,6 +246,7 @@ function RiskResults({ result }: { result: RiskResponse }) {
         title="Scenario analysis"
         description="Deterministic educational shocks applied to the current weights."
       >
+        <MetricInfo metricId="stress_test_impact" />
         <DataTable rows={result.stress_tests} columns={stressColumns} />
       </SectionCard>
 
@@ -200,6 +255,9 @@ function RiskResults({ result }: { result: RiskResponse }) {
         description="Approximate educational grouping, not institutional classification."
         contentClassName="grid gap-4 xl:grid-cols-2"
       >
+        <div className="xl:col-span-2">
+          <MetricInfo metricId="concentration" />
+        </div>
         <DataTable
           rows={result.exposure_by_asset_class}
           columns={exposureColumns}

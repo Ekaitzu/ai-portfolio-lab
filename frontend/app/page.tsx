@@ -5,27 +5,28 @@ import { PageHeader } from "@/components/layout/page-header";
 import { SectionCard } from "@/components/layout/section-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { APP_VERSION_LABEL } from "@/lib/app-metadata";
 
 const workflow = [
   {
-    title: "1. Configure",
-    body: "Choose example assets, target weights, dates, capital, and assumptions.",
+    title: "1. Build & Simulate",
+    body: "Choose plain-language assets, set weights, and run the portfolio simulation.",
     href: "/backtest",
   },
   {
-    title: "2. Simulate",
-    body: "Run a historical simulation through the FastAPI backend and tested Python engine.",
-    href: "/backtest",
-  },
-  {
-    title: "3. Review risk",
-    body: "Inspect drawdowns, rolling risk, scenario analysis, and exposures.",
+    title: "2. Understand Risk",
+    body: "Use the saved portfolio to review drawdowns, difficult periods, and scenarios.",
     href: "/risk",
   },
   {
-    title: "4. Compare rules",
-    body: "Explore educational strategy comparisons without recommendations.",
+    title: "3. Compare Approaches",
+    body: "Compare educational rules without recommendation language.",
     href: "/strategies",
+  },
+  {
+    title: "4. Learn",
+    body: "Read the assumptions, limitations, and simplified methodology.",
+    href: "/methodology",
   },
 ];
 
@@ -35,19 +36,19 @@ export default function HomePage() {
       <section className="grid gap-6 lg:grid-cols-[1.25fr_0.75fr] lg:items-start">
         <PageHeader
           eyebrow="Web product"
-          badge="Version 1.0"
-          title="A portfolio laboratory for historical simulation and risk education."
-          description="Use the Next.js web app with the FastAPI backend to explore demo portfolios, risk/return trade-offs, and educational strategy comparisons. The tested Python package remains the calculation source."
+          badge={`Version ${APP_VERSION_LABEL.slice(1)}`}
+          title="A guided portfolio laboratory for learning risk and trade-offs."
+          description="Build one saved portfolio, run a simulation, understand risk, and compare educational approaches. The tested Python package remains the calculation source."
           actions={
             <>
               <Button asChild href="/backtest">
-                Start a Historical Simulation
+                Build & Simulate
               </Button>
               <Link
                 href="/methodology"
                 className="inline-flex h-10 items-center justify-center rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 hover:text-slate-950"
               >
-                Read Methodology
+                Learn Methodology
               </Link>
             </>
           }
@@ -88,10 +89,10 @@ export default function HomePage() {
       <section className="grid gap-4 lg:grid-cols-3">
         <SectionCard
           title="Primary experience"
-          description="The web app is now the main product surface."
+          description="One guided web flow is the main product surface."
           contentClassName="text-sm leading-6 text-slate-600"
         >
-          Run the FastAPI backend and Next.js frontend together for the v1.0
+          Run the FastAPI backend and Next.js frontend together for the {APP_VERSION_LABEL}
           product experience.
         </SectionCard>
         <SectionCard

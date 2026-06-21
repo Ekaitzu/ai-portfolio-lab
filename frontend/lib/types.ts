@@ -3,6 +3,18 @@ export type DataMode = "demo" | "live";
 
 export type AssetsResponse = {
   assets: string[];
+  asset_details?: AssetInfo[];
+};
+
+export type AssetInfo = {
+  symbol: string;
+  friendly_name: string;
+  asset_class: string;
+  region: string;
+  style: string;
+  purpose: string;
+  description: string;
+  risk_label: string;
 };
 
 export type BacktestRequest = {

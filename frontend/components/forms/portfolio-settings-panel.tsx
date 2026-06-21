@@ -1,6 +1,8 @@
 "use client";
 
 import { StatusBanner } from "@/components/feedback/status-banner";
+import { ParameterInfo } from "@/components/education/parameter-info";
+import { AssetCard } from "@/components/portfolio/asset-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type { DataMode, RebalanceFrequency } from "@/lib/types";
@@ -23,31 +25,50 @@ export function PortfolioSettingsPanel({
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <p className="text-sm leading-6 text-slate-500">
-          Shared inputs for historical simulation, risk analysis, and educational
-          strategy comparison.
+          Configure the portfolio once, then reuse it for simulation, risk, and
+          approach comparison.
         </p>
       </CardHeader>
       <CardContent className="space-y-6">
+        {!settings.isHydrated ? (
+          <StatusBanner
+            title="Loading saved portfolio"
+            description="Checking this browser for saved portfolio settings."
+          />
+        ) : null}
+        {settings.restorationNotice ? (
+          <StatusBanner
+            title="Saved settings adjusted"
+            description={settings.restorationNotice}
+            tone="warning"
+            action={
+              <button
+                className="text-xs font-medium text-amber-950 underline"
+                onClick={settings.dismissRestorationNotice}
+                type="button"
+              >
+                Dismiss
+              </button>
+            }
+          />
+        ) : null}
         <section className="space-y-3">
           <div>
             <h2 className="text-sm font-semibold text-slate-950">Assets</h2>
             <p className="text-xs leading-5 text-slate-500">
-              Select from the configured example universe.
+              Choose building blocks by plain-language names. Tickers are shown
+              as secondary details.
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            {settings.availableAssets.map((symbol) => (
-              <label
-                key={symbol}
-                className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm transition hover:border-teal-200 hover:bg-teal-50/40"
-              >
-                <input
-                  type="checkbox"
-                  checked={settings.selectedSymbols.includes(symbol)}
-                  onChange={() => settings.toggleSymbol(symbol)}
-                />
-                {symbol}
-              </label>
+          <div className="grid gap-3 xl:grid-cols-2">
+            {settings.assetDetails.map((asset) => (
+              <AssetCard
+                key={asset.symbol}
+                asset={asset}
+                checked={settings.selectedSymbols.includes(asset.symbol)}
+                weight={settings.weights[asset.symbol]}
+                onToggle={() => settings.toggleSymbol(asset.symbol)}
+              />
             ))}
           </div>
         </section>
@@ -68,7 +89,7 @@ export function PortfolioSettingsPanel({
           <div className="grid gap-3 sm:grid-cols-2">
             {settings.selectedSymbols.map((symbol) => (
               <label key={symbol} className="space-y-1 text-sm text-slate-600">
-                {symbol} weight (%)
+                {(settings.getAssetInfo(symbol)?.friendly_name ?? symbol)} weight (%)
                 <Input
                   type="number"
                   min={0}
@@ -105,7 +126,7 @@ export function PortfolioSettingsPanel({
             />
           </label>
           <label className="space-y-1 text-sm text-slate-600">
-            Initial capital
+            Initial amount
             <Input
               type="number"
               min={1}
@@ -114,7 +135,7 @@ export function PortfolioSettingsPanel({
             />
           </label>
           <label className="space-y-1 text-sm text-slate-600">
-            Monthly contribution
+            Monthly addition
             <Input
               type="number"
               min={0}
@@ -125,33 +146,7 @@ export function PortfolioSettingsPanel({
             />
           </label>
           <label className="space-y-1 text-sm text-slate-600">
-            Monthly withdrawal
-            <Input
-              type="number"
-              min={0}
-              value={settings.monthlyWithdrawal}
-              onChange={(event) =>
-                settings.setMonthlyWithdrawal(Number(event.target.value))
-              }
-            />
-          </label>
-          <label className="space-y-1 text-sm text-slate-600">
-            Transaction cost (%)
-            <Input
-              type="number"
-              min={0}
-              step={0.01}
-              value={settings.transactionCostPercent}
-              onChange={(event) =>
-                settings.setTransactionCostPercent(Number(event.target.value))
-              }
-            />
-          </label>
-        </section>
-
-        <section className="grid gap-3 sm:grid-cols-2">
-          <label className="space-y-1 text-sm text-slate-600">
-            Rebalance frequency
+            Rebalance schedule
             <select
               className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
               value={settings.rebalanceFrequency}
@@ -167,33 +162,78 @@ export function PortfolioSettingsPanel({
               <option value="yearly">Yearly</option>
             </select>
           </label>
-          <label className="space-y-1 text-sm text-slate-600">
-            Benchmark
-            <select
-              className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
-              value={settings.benchmarkSymbol}
-              onChange={(event) => settings.setBenchmarkSymbol(event.target.value)}
-            >
-              <option value="None">None</option>
-              {settings.selectedSymbols.map((symbol) => (
-                <option key={symbol} value={symbol}>
-                  {symbol}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-1 text-sm text-slate-600">
-            Data mode
-            <select
-              className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
-              value={settings.dataMode}
-              onChange={(event) => settings.setDataMode(event.target.value as DataMode)}
-            >
-              <option value="demo">Demo data</option>
-              <option value="live">Live or cached market data</option>
-            </select>
-          </label>
         </section>
+
+        <details className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+          <summary className="cursor-pointer text-sm font-semibold text-slate-950">
+            Advanced settings
+          </summary>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1 text-sm text-slate-600">
+              <label>
+                Monthly withdrawal
+                <Input
+                  type="number"
+                  min={0}
+                  value={settings.monthlyWithdrawal}
+                  onChange={(event) =>
+                    settings.setMonthlyWithdrawal(Number(event.target.value))
+                  }
+                />
+              </label>
+              <ParameterInfo parameterId="monthly_withdrawal" />
+            </div>
+            <div className="space-y-1 text-sm text-slate-600">
+              <label>
+                Trading cost assumption (%)
+                <Input
+                  type="number"
+                  min={0}
+                  step={0.01}
+                  value={settings.transactionCostPercent}
+                  onChange={(event) =>
+                    settings.setTransactionCostPercent(Number(event.target.value))
+                  }
+                />
+              </label>
+              <ParameterInfo parameterId="transaction_cost_rate" />
+            </div>
+            <div className="space-y-1 text-sm text-slate-600">
+              <label>
+                Comparison asset
+                <select
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+                  value={settings.benchmarkSymbol}
+                  onChange={(event) => settings.setBenchmarkSymbol(event.target.value)}
+                >
+                  <option value="None">None</option>
+                  {settings.assetDetails.map((asset) => (
+                    <option key={asset.symbol} value={asset.symbol}>
+                      {asset.friendly_name} ({asset.symbol})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <ParameterInfo parameterId="comparison_asset" />
+            </div>
+            <div className="space-y-1 text-sm text-slate-600">
+              <label>
+                Data source
+                <select
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+                  value={settings.dataMode}
+                  onChange={(event) =>
+                    settings.setDataMode(event.target.value as DataMode)
+                  }
+                >
+                  <option value="demo">Demo data</option>
+                  <option value="live">Live or cached market data</option>
+                </select>
+              </label>
+              <ParameterInfo parameterId="data_mode" />
+            </div>
+          </div>
+        </details>
 
         {settings.settingsError ? (
           <StatusBanner
@@ -206,7 +246,7 @@ export function PortfolioSettingsPanel({
           <StatusBanner
             title="Demo data active"
             tone="warning"
-            description="Prices are artificial and results are only for proving the web app flow."
+            description="Prices are artificial and results are only for exploring the app flow."
           />
         ) : null}
       </CardContent>

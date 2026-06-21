@@ -5,9 +5,9 @@ export default function BacktestPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Historical simulation"
-        title="Run a portfolio simulation through the web product."
-        description="Configure assets, dates, cash flows, benchmark, and transaction-cost assumptions. The page calls the FastAPI backend, which delegates to the existing Python backtesting engine."
+        eyebrow="Build & Simulate"
+        title="Configure, run, and review one saved portfolio."
+        description="Choose assets by friendly names, set weights and basic assumptions, then run the portfolio simulation. Advanced settings remain available when needed."
       />
       <BacktestForm />
     </div>

@@ -1,124 +1,97 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
 
-import { getAssets } from "@/lib/api";
-import type { BacktestRequest, DataMode, RebalanceFrequency } from "@/lib/types";
-
-const defaultSymbols = ["SPY", "QQQ", "GLD", "TLT"];
+import { usePortfolioContext } from "@/components/providers/portfolio-provider";
+import {
+  buildBacktestRequest,
+  calculateWeightTotal,
+  createEqualWeights,
+  weightsAreValid,
+  type PortfolioConfig,
+} from "@/lib/portfolio-state";
+import type { DataMode, RebalanceFrequency } from "@/lib/types";
 
 type WeightInputs = Record<string, number>;
 
-function defaultWeights(symbols: string[]): WeightInputs {
-  const weight = symbols.length > 0 ? 100 / symbols.length : 0;
-  return Object.fromEntries(symbols.map((symbol) => [symbol, weight]));
+function resolveUpdate<T>(current: T, update: SetStateAction<T>): T {
+  return typeof update === "function"
+    ? (update as (currentValue: T) => T)(current)
+    : update;
 }
 
 export function usePortfolioSettings() {
-  const [availableAssets, setAvailableAssets] = useState(defaultSymbols);
-  const [selectedSymbols, setSelectedSymbols] = useState(defaultSymbols);
-  const [weights, setWeights] = useState<WeightInputs>(defaultWeights(defaultSymbols));
-  const [startDate, setStartDate] = useState("2020-01-01");
-  const [endDate, setEndDate] = useState("2024-12-31");
-  const [initialCapital, setInitialCapital] = useState(10000);
-  const [monthlyContribution, setMonthlyContribution] = useState(0);
-  const [monthlyWithdrawal, setMonthlyWithdrawal] = useState(0);
-  const [rebalanceFrequency, setRebalanceFrequency] =
-    useState<RebalanceFrequency>("none");
-  const [transactionCostPercent, setTransactionCostPercent] = useState(0);
-  const [benchmarkSymbol, setBenchmarkSymbol] = useState("None");
-  const [dataMode, setDataMode] = useState<DataMode>("demo");
-  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const context = usePortfolioContext();
+  const config = context.config;
+  const weightTotal = calculateWeightTotal(config.selectedSymbols, config.weights);
 
-  useEffect(() => {
-    getAssets()
-      .then((response) => setAvailableAssets(response.assets))
-      .catch(() => {
-        setSettingsError(
-          "Could not load API assets. Confirm the FastAPI server is running.",
-        );
-      });
-  }, []);
-
-  const weightTotal = useMemo(
-    () => selectedSymbols.reduce((total, symbol) => total + (weights[symbol] ?? 0), 0),
-    [selectedSymbols, weights],
-  );
-
-  function toggleSymbol(symbol: string): void {
-    const nextSymbols = selectedSymbols.includes(symbol)
-      ? selectedSymbols.filter((selected) => selected !== symbol)
-      : [...selectedSymbols, symbol];
-    setSelectedSymbols(nextSymbols);
-    setWeights((current) => ({
-      ...defaultWeights(nextSymbols),
-      ...Object.fromEntries(
-        nextSymbols.map((nextSymbol) => [nextSymbol, current[nextSymbol] ?? 0]),
-      ),
-    }));
-    if (benchmarkSymbol !== "None" && !nextSymbols.includes(benchmarkSymbol)) {
-      setBenchmarkSymbol("None");
-    }
+  function updateField<K extends keyof PortfolioConfig>(
+    field: K,
+    value: PortfolioConfig[K],
+  ): void {
+    context.updateConfig((current) => ({ ...current, [field]: value }));
   }
 
-  function buildRequest(): { request: BacktestRequest | null; error: string | null } {
-    if (selectedSymbols.length === 0) {
-      return { request: null, error: "Select at least one asset." };
-    }
-    if (Math.abs(weightTotal - 100) > 0.0001) {
+  const setWeights: Dispatch<SetStateAction<WeightInputs>> = (update) => {
+    context.updateConfig((current) => ({
+      ...current,
+      weights: resolveUpdate(current.weights, update),
+    }));
+  };
+
+  function toggleSymbol(symbol: string): void {
+    context.updateConfig((current) => {
+      const nextSymbols = current.selectedSymbols.includes(symbol)
+        ? current.selectedSymbols.filter((selected) => selected !== symbol)
+        : [...current.selectedSymbols, symbol];
+      const finalSymbols = nextSymbols.length > 0 ? nextSymbols : [];
       return {
-        request: null,
-        error: "Weights must total 100% before running a simulation.",
+        ...current,
+        selectedSymbols: finalSymbols,
+        weights: createEqualWeights(finalSymbols),
       };
-    }
-    return {
-      request: {
-        symbols: selectedSymbols,
-        start_date: startDate,
-        end_date: endDate,
-        weights: Object.fromEntries(
-          selectedSymbols.map((symbol) => [symbol, (weights[symbol] ?? 0) / 100]),
-        ),
-        initial_capital: initialCapital,
-        monthly_contribution: monthlyContribution,
-        monthly_withdrawal: monthlyWithdrawal,
-        rebalance_frequency: rebalanceFrequency,
-        transaction_cost_rate: transactionCostPercent / 100,
-        benchmark_symbol: benchmarkSymbol === "None" ? null : benchmarkSymbol,
-        data_mode: dataMode,
-      },
-      error: null,
-    };
+    });
   }
 
   return {
-    availableAssets,
-    selectedSymbols,
-    weights,
-    startDate,
-    endDate,
-    initialCapital,
-    monthlyContribution,
-    monthlyWithdrawal,
-    rebalanceFrequency,
-    transactionCostPercent,
-    benchmarkSymbol,
-    dataMode,
-    settingsError,
+    availableAssets: context.availableAssets,
+    assetDetails: context.assetDetails,
+    selectedSymbols: config.selectedSymbols,
+    weights: config.weights,
+    startDate: config.startDate,
+    endDate: config.endDate,
+    initialCapital: config.initialCapital,
+    monthlyContribution: config.monthlyContribution,
+    monthlyWithdrawal: config.monthlyWithdrawal,
+    rebalanceFrequency: config.rebalanceFrequency,
+    transactionCostPercent: config.transactionCostPercent,
+    benchmarkSymbol: config.benchmarkSymbol,
+    dataMode: config.dataMode,
+    settingsError: context.settingsError,
+    restorationNotice: context.restorationNotice,
+    isHydrated: context.hydrated,
+    fingerprint: context.fingerprint,
     weightTotal,
+    weightsAreValid: weightsAreValid(config.selectedSymbols, config.weights),
+    getAssetInfo: context.getAssetInfo,
+    dismissRestorationNotice: context.dismissRestorationNotice,
+    resetConfig: context.resetConfig,
     setWeights,
-    setStartDate,
-    setEndDate,
-    setInitialCapital,
-    setMonthlyContribution,
-    setMonthlyWithdrawal,
-    setRebalanceFrequency,
-    setTransactionCostPercent,
-    setBenchmarkSymbol,
-    setDataMode,
-    setSettingsError,
+    setStartDate: (value: string) => updateField("startDate", value),
+    setEndDate: (value: string) => updateField("endDate", value),
+    setInitialCapital: (value: number) => updateField("initialCapital", value),
+    setMonthlyContribution: (value: number) =>
+      updateField("monthlyContribution", value),
+    setMonthlyWithdrawal: (value: number) => updateField("monthlyWithdrawal", value),
+    setRebalanceFrequency: (value: RebalanceFrequency) =>
+      updateField("rebalanceFrequency", value),
+    setTransactionCostPercent: (value: number) =>
+      updateField("transactionCostPercent", value),
+    setBenchmarkSymbol: (value: string) => updateField("benchmarkSymbol", value),
+    setDataMode: (value: DataMode) => updateField("dataMode", value),
+    setSettingsError: () => undefined,
     toggleSymbol,
-    buildRequest,
+    buildRequest: () => buildBacktestRequest(config),
   };
 }
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { MetricCard } from "@/components/cards/metric-card";
 import { PortfolioValueChart } from "@/components/charts/portfolio-value-chart";
+import { MetricInfo } from "@/components/education/metric-info";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { StatusBanner } from "@/components/feedback/status-banner";
@@ -19,6 +20,7 @@ import {
   formatSignedCurrency,
   formatSignedPercent,
 } from "@/lib/format";
+import type { ConfiguredResult } from "@/lib/portfolio-state";
 import type {
   AnnualReturnPoint,
   BacktestResponse,
@@ -27,9 +29,12 @@ import type {
 
 export function BacktestForm() {
   const settings = usePortfolioSettings();
-  const [result, setResult] = useState<BacktestResponse | null>(null);
+  const [result, setResult] = useState<ConfiguredResult<BacktestResponse> | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const resultIsStale = result !== null && result.fingerprint !== settings.fingerprint;
 
   async function handleSubmit(): Promise<void> {
     setError(null);
@@ -42,7 +47,8 @@ export function BacktestForm() {
 
     setIsLoading(true);
     try {
-      setResult(await runBacktest(request));
+      const fingerprint = settings.fingerprint;
+      setResult({ fingerprint, value: await runBacktest(request) });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Simulation failed.");
     } finally {
@@ -68,16 +74,28 @@ export function BacktestForm() {
           disabled={isLoading}
           className="w-full sm:w-auto"
         >
-          {isLoading ? "Running..." : "Run Historical Simulation"}
+          {isLoading ? "Running..." : "Run Portfolio Simulation"}
         </Button>
       </section>
 
       <section className="space-y-4">
-        {result ? (
-          <BacktestResults result={result} />
+        {result && !resultIsStale ? (
+          <BacktestResults result={result.value} />
+        ) : resultIsStale ? (
+          <>
+            <StatusBanner
+              title="Run needed"
+              description="Portfolio settings changed after the last run. Run the simulation again to review current results."
+              tone="warning"
+            />
+            <EmptyState
+              title="Results need an update"
+              description="The previous result is hidden so it is not mistaken for the current saved portfolio."
+            />
+          </>
         ) : (
           <EmptyState
-            title="Ready for a historical simulation"
+            title="Ready for a portfolio simulation"
             description="Run the configured portfolio to see value curves, key metrics, annual returns, realized weights, and transaction details from the FastAPI backend."
           />
         )}
@@ -107,25 +125,53 @@ function BacktestResults({ result }: { result: BacktestResponse }) {
         <MetricCard
           label="Final value"
           value={formatCurrency(finalValue)}
-          caption="Ending account value"
+          caption="Includes cash flows, market movement, and costs"
           tone="accent"
+          info={<MetricInfo metricId="final_value" compact />}
         />
         <MetricCard
           label="CAGR"
           value={formatSignedPercent(result.metrics.cagr)}
-          caption="Existing portfolio metric"
+          caption="Time-weighted investment return"
           tone={result.metrics.cagr >= 0 ? "positive" : "negative"}
+          info={<MetricInfo metricId="cagr" compact />}
         />
         <MetricCard
           label="Max drawdown"
           value={formatPercent(result.metrics.max_drawdown)}
           caption="Time-weighted returns"
           tone="negative"
+          info={<MetricInfo metricId="max_drawdown" compact />}
         />
         <MetricCard
           label="Sharpe ratio"
           value={result.metrics.sharpe_ratio.toFixed(2)}
           caption="Simple-return estimate"
+          info={<MetricInfo metricId="sharpe_ratio" compact />}
+        />
+        <MetricCard
+          label="Annualized volatility"
+          value={formatPercent(result.metrics.annualized_volatility)}
+          caption="Return swings scaled to a year"
+          info={<MetricInfo metricId="annualized_volatility" compact />}
+        />
+        <MetricCard
+          label="Sortino ratio"
+          value={result.metrics.sortino_ratio.toFixed(2)}
+          caption="Return versus downside swings"
+          info={<MetricInfo metricId="sortino_ratio" compact />}
+        />
+        <MetricCard
+          label="Calmar ratio"
+          value={result.metrics.calmar_ratio.toFixed(2)}
+          caption="Return versus max drawdown"
+          info={<MetricInfo metricId="calmar_ratio" compact />}
+        />
+        <MetricCard
+          label="Transactions"
+          value={String(result.transactions.length)}
+          caption="Logged simulated trades"
+          info={<MetricInfo metricId="transaction_count" compact />}
         />
       </div>
 
@@ -133,6 +179,7 @@ function BacktestResults({ result }: { result: BacktestResponse }) {
         title="Portfolio value"
         description="Portfolio and optional benchmark values from the backtest response."
       >
+        <MetricInfo metricId="final_value" />
         <PortfolioValueChart
           data={result.portfolio_values}
           benchmark={result.benchmark_values}
@@ -144,6 +191,7 @@ function BacktestResults({ result }: { result: BacktestResponse }) {
           title="Annual returns"
           description="Existing backtest metric output by calendar year."
         >
+          <MetricInfo metricId="annual_returns" />
           <DataTable rows={result.annual_returns} columns={annualReturnColumns} />
         </SectionCard>
         <SectionCard
@@ -158,6 +206,7 @@ function BacktestResults({ result }: { result: BacktestResponse }) {
         title="Transaction details"
         description="Most recent logged transactions, including explicit transaction costs."
       >
+        <MetricInfo metricId="transaction_count" />
         <DataTable
           rows={transactionRows}
           columns={transactionColumns}

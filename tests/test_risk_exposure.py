@@ -33,6 +33,16 @@ def test_aggregate_exposure_by_style() -> None:
     assert values == pytest.approx({"broad market": 0.60, "technology": 0.40})
 
 
+def test_exposure_metadata_preserves_existing_global_equity_classification() -> None:
+    exposure = aggregate_exposure(
+        {"ACWI": 0.40, "URTH": 0.60},
+        group_by="style",
+    )
+
+    values = dict(zip(exposure["group"], exposure["weight"], strict=True))
+    assert values == pytest.approx({"broad market": 1.0})
+
+
 def test_unknown_assets_group_as_unknown() -> None:
     exposure = aggregate_exposure({"MYSTERY": 1.0})
 

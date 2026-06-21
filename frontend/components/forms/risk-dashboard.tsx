@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { MetricCard } from "@/components/cards/metric-card";
 import { TimeSeriesLineChart } from "@/components/charts/time-series-line-chart";
+import { DataSourcePanel } from "@/components/data/data-source-panel";
 import { MetricInfo } from "@/components/education/metric-info";
 import { ParameterInfo } from "@/components/education/parameter-info";
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -16,7 +17,7 @@ import { DataTable } from "@/components/tables/data-table";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { runRiskAnalysis } from "@/lib/api";
+import { isRecoverableDataSourceError, runRiskAnalysis } from "@/lib/api";
 import { formatPercent } from "@/lib/format";
 import type { ConfiguredResult } from "@/lib/portfolio-state";
 import type {
@@ -33,7 +34,7 @@ export function RiskDashboard() {
   const [rollingWindow, setRollingWindow] = useState(63);
   const [topNPeriods, setTopNPeriods] = useState(5);
   const [result, setResult] = useState<ConfiguredResult<RiskResponse> | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const analysisFingerprint = `${settings.fingerprint}|risk:${rollingWindow}:${topNPeriods}`;
   const resultIsStale =
@@ -44,7 +45,7 @@ export function RiskDashboard() {
     setResult(null);
     const { request, error: requestError } = settings.buildRequest();
     if (requestError !== null || request === null) {
-      setError(requestError ?? "Portfolio settings are incomplete.");
+      setError(new Error(requestError ?? "Portfolio settings are incomplete."));
       return;
     }
 
@@ -59,10 +60,16 @@ export function RiskDashboard() {
         }),
       });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Risk analysis failed.");
+      setError(caught instanceof Error ? caught : new Error("Risk analysis failed."));
     } finally {
       setIsLoading(false);
     }
+  }
+
+  function handleUseDemoData(): void {
+    settings.setDataMode("demo");
+    setError(null);
+    setResult(null);
   }
 
   return (
@@ -119,7 +126,30 @@ export function RiskDashboard() {
           <StatusBanner
             tone="error"
             title="Risk analysis could not run"
-            description={error}
+            description={error.message}
+            action={
+              settings.dataMode !== "demo" && isRecoverableDataSourceError(error) ? (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
+                    disabled={isLoading}
+                    onClick={handleSubmit}
+                    type="button"
+                  >
+                    {settings.dataMode === "live"
+                      ? "Retry live data"
+                      : "Retry saved data"}
+                  </button>
+                  <button
+                    className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
+                    onClick={handleUseDemoData}
+                    type="button"
+                  >
+                    Use demo data instead
+                  </button>
+                </div>
+              ) : undefined
+            }
           />
         ) : null}
         {isLoading ? <LoadingState label="Analyzing risk views..." /> : null}
@@ -157,13 +187,7 @@ function RiskResults({ result }: { result: RiskResponse }) {
   const maxPeriod = result.max_drawdown_period;
   return (
     <>
-      {result.used_demo_data ? (
-        <StatusBanner
-          title="Demo result"
-          tone="warning"
-          description="This risk view used artificial prices, not real market history."
-        />
-      ) : null}
+      <DataSourcePanel dataSource={result.data_source} />
       <div className="grid gap-4 sm:grid-cols-3">
         <MetricCard
           label="Max drawdown"

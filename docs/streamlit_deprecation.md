@@ -1,6 +1,6 @@
 # Streamlit Deprecation Plan
 
-Streamlit remains available in v1.0 as a legacy UI. It is not removed.
+Streamlit remains available in v1.3 as a legacy UI. It is not removed.
 
 ## Current Status
 

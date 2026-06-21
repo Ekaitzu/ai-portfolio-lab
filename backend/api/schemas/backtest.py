@@ -1,14 +1,13 @@
 """Backtest API schemas."""
 
 from datetime import date
-from typing import Literal, Self
+from typing import Self
 
 from pydantic import Field, field_validator, model_validator
 
 from ai_portfolio_lab.backtesting import RebalanceFrequency
-from backend.api.schemas.common import ApiModel
-
-DataMode = Literal["demo", "live"]
+from ai_portfolio_lab.domain import DEFAULT_ASSET_CATALOG
+from backend.api.schemas.common import ApiModel, DataMode, DataSourceResponse
 
 
 class BacktestRequest(ApiModel):
@@ -75,9 +74,9 @@ class BacktestRequest(ApiModel):
             )
         if (
             self.benchmark_symbol is not None
-            and self.benchmark_symbol not in self.symbols
+            and self.benchmark_symbol not in DEFAULT_ASSET_CATALOG
         ):
-            raise ValueError("benchmark_symbol must be one of the selected symbols.")
+            raise ValueError("benchmark_symbol must be one of the supported assets.")
         return self
 
 
@@ -130,6 +129,7 @@ class BacktestResponse(ApiModel):
 
     data_mode: DataMode
     used_demo_data: bool
+    data_source: DataSourceResponse
     portfolio_values: list[TimeSeriesPoint]
     returns: list[TimeSeriesPoint]
     weights: list[WeightPoint]

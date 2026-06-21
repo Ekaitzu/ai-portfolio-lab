@@ -11,12 +11,12 @@ from ai_portfolio_lab.strategies import StrategyComparisonResult
 from backend.api.schemas.backtest import (
     AnnualReturnPoint,
     BacktestResponse,
-    DataMode,
     MetricsResponse,
     TimeSeriesPoint,
     TransactionPoint,
     WeightPoint,
 )
+from backend.api.schemas.common import DataMode, DataSourceResponse
 from backend.api.schemas.risk import (
     ConcentrationResponse,
     DrawdownPeriodResponse,
@@ -30,6 +30,7 @@ from backend.api.schemas.strategies import (
     StrategyComparisonRow,
     StrategyRunResponse,
 )
+from backend.api.services import DataSourceMetadata
 
 
 def serialize_backtest_result(
@@ -37,11 +38,13 @@ def serialize_backtest_result(
     *,
     data_mode: DataMode,
     used_demo_data: bool,
+    data_source: DataSourceMetadata,
 ) -> BacktestResponse:
     """Serialize a backtest result into the public API response model."""
     return BacktestResponse(
         data_mode=data_mode,
         used_demo_data=used_demo_data,
+        data_source=data_source_to_response(data_source),
         portfolio_values=series_to_points(result.portfolio_values),
         returns=series_to_points(result.returns),
         weights=weights_to_points(result.weights),
@@ -60,6 +63,24 @@ def serialize_backtest_result(
             if result.benchmark_values is None
             else series_to_points(result.benchmark_values)
         ),
+    )
+
+
+def data_source_to_response(data_source: DataSourceMetadata) -> DataSourceResponse:
+    """Serialize data provenance metadata for public API responses."""
+    return DataSourceResponse(
+        requested_mode=data_source.requested_mode,
+        actual_source=data_source.actual_source,
+        provider=data_source.provider,
+        cache_hit=data_source.cache_hit,
+        retrieved_at=data_source.retrieved_at,
+        requested_symbols=data_source.requested_symbols,
+        returned_symbols=data_source.returned_symbols,
+        requested_start_date=data_source.requested_start_date,
+        requested_end_date=data_source.requested_end_date,
+        actual_start_date=data_source.actual_start_date,
+        actual_end_date=data_source.actual_end_date,
+        warnings=data_source.warnings,
     )
 
 
@@ -126,6 +147,7 @@ def serialize_risk_response(
     *,
     data_mode: DataMode,
     used_demo_data: bool,
+    data_source: DataSourceMetadata,
     drawdown: pd.Series,
     max_drawdown_period: DrawdownPeriod,
     top_drawdown_periods: pd.DataFrame,
@@ -143,6 +165,7 @@ def serialize_risk_response(
     return RiskResponse(
         data_mode=data_mode,
         used_demo_data=used_demo_data,
+        data_source=data_source_to_response(data_source),
         drawdown=series_to_points(drawdown),
         max_drawdown_period=drawdown_period_to_response(max_drawdown_period),
         top_drawdown_periods=drawdown_periods_to_responses(top_drawdown_periods),
@@ -243,11 +266,13 @@ def serialize_strategy_comparison(
     *,
     data_mode: DataMode,
     used_demo_data: bool,
+    data_source: DataSourceMetadata,
 ) -> StrategyComparisonResponse:
     """Serialize a strategy comparison result for the public API."""
     return StrategyComparisonResponse(
         data_mode=data_mode,
         used_demo_data=used_demo_data,
+        data_source=data_source_to_response(data_source),
         comparison=strategy_comparison_rows(comparison.comparison),
         runs=[
             StrategyRunResponse(

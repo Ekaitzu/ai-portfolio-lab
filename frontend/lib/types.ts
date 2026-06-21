@@ -1,5 +1,21 @@
 export type RebalanceFrequency = "none" | "monthly" | "quarterly" | "yearly";
-export type DataMode = "demo" | "live";
+export type DataMode = "demo" | "live" | "cache";
+export type ActualDataSource = "demo" | "live" | "cache";
+export type ApiErrorCode =
+  | "BAD_REQUEST"
+  | "CACHE_MISS"
+  | "CACHE_CORRUPT"
+  | "PROVIDER_UNAVAILABLE"
+  | "PROVIDER_DATA_UNUSABLE"
+  | "VALIDATION_ERROR"
+  | "UNKNOWN_ERROR";
+
+export type ApiErrorResponse = {
+  detail?:
+    | string
+    | { code?: string; message?: string }
+    | Array<{ msg?: string } | Record<string, unknown>>;
+};
 
 export type AssetsResponse = {
   assets: string[];
@@ -65,9 +81,25 @@ export type BacktestMetrics = {
   calmar_ratio: number;
 };
 
+export type DataSourceMetadata = {
+  requested_mode: DataMode;
+  actual_source: ActualDataSource;
+  provider: string | null;
+  cache_hit: boolean;
+  retrieved_at: string;
+  requested_symbols: string[];
+  returned_symbols: string[];
+  requested_start_date: string;
+  requested_end_date: string;
+  actual_start_date: string | null;
+  actual_end_date: string | null;
+  warnings: string[];
+};
+
 export type BacktestResponse = {
   data_mode: DataMode;
   used_demo_data: boolean;
+  data_source: DataSourceMetadata;
   portfolio_values: TimeSeriesPoint[];
   returns: TimeSeriesPoint[];
   weights: WeightPoint[];
@@ -116,6 +148,7 @@ export type ConcentrationResponse = {
 export type RiskResponse = {
   data_mode: DataMode;
   used_demo_data: boolean;
+  data_source: DataSourceMetadata;
   drawdown: TimeSeriesPoint[];
   max_drawdown_period: DrawdownPeriodResponse;
   top_drawdown_periods: DrawdownPeriodResponse[];
@@ -178,6 +211,7 @@ export type StrategyRunResponse = {
 export type StrategyComparisonResponse = {
   data_mode: DataMode;
   used_demo_data: boolean;
+  data_source: DataSourceMetadata;
   comparison: StrategyComparisonRow[];
   runs: StrategyRunResponse[];
 };

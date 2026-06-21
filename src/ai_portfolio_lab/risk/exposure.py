@@ -6,6 +6,8 @@ from typing import Literal
 
 import pandas as pd
 
+from ai_portfolio_lab.domain import DEFAULT_ASSET_CATALOG
+
 ExposureGroup = Literal["asset_class", "region", "style"]
 
 
@@ -19,15 +21,12 @@ class AssetMetadata:
 
 
 DEFAULT_ASSET_METADATA: dict[str, AssetMetadata] = {
-    "SPY": AssetMetadata(asset_class="equity", region="US", style="broad market"),
-    "QQQ": AssetMetadata(asset_class="equity", region="US", style="technology"),
-    "ACWI": AssetMetadata(asset_class="equity", region="global", style="broad market"),
-    "URTH": AssetMetadata(asset_class="equity", region="global", style="broad market"),
-    "GLD": AssetMetadata(asset_class="gold", region="global", style="commodity"),
-    "TLT": AssetMetadata(asset_class="bonds", region="US", style="long duration"),
-    "SHY": AssetMetadata(asset_class="bonds", region="US", style="short duration"),
-    "BTC-USD": AssetMetadata(asset_class="crypto", region="global", style="bitcoin"),
-    "ETH-USD": AssetMetadata(asset_class="crypto", region="global", style="ethereum"),
+    symbol: AssetMetadata(
+        asset_class=info.asset_class,
+        region=info.region,
+        style=info.style,
+    )
+    for symbol, info in DEFAULT_ASSET_CATALOG.items()
 }
 
 

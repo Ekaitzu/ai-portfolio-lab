@@ -9,7 +9,7 @@ from backend.api.schemas.strategies import (
     StrategyComparisonResponse,
 )
 from backend.api.serializers import serialize_strategy_comparison
-from backend.api.services import build_backtest_config, load_prices_for_request
+from backend.api.services import build_backtest_config, load_price_data_for_request
 
 router = APIRouter(tags=["strategies"])
 
@@ -20,7 +20,7 @@ def compare_strategies_endpoint(
 ) -> StrategyComparisonResponse:
     """Compare educational strategies using existing strategy helpers."""
     try:
-        prices = load_prices_for_request(request)
+        price_context = load_price_data_for_request(request)
         config = build_backtest_config(request)
         strategies = [
             StrategyParameters(
@@ -35,7 +35,7 @@ def compare_strategies_endpoint(
             )
             for parameters in request.strategies
         ]
-        comparison = run_strategy_comparison(prices, config, strategies)
+        comparison = run_strategy_comparison(price_context.prices, config, strategies)
     except KNOWN_DOMAIN_ERRORS as exc:
         raise bad_request_from_exception(exc) from exc
 
@@ -43,4 +43,5 @@ def compare_strategies_endpoint(
         comparison,
         data_mode=request.data_mode,
         used_demo_data=request.data_mode == "demo",
+        data_source=price_context.data_source,
     )

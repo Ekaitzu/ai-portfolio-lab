@@ -33,6 +33,21 @@ describe("portfolio-state", () => {
     expect(result.config.benchmarkSymbol).toBe("GLD");
   });
 
+  it("preserves cache-only data mode in persisted state", () => {
+    const config = {
+      ...createDefaultPortfolioConfig(),
+      dataMode: "cache" as const,
+    };
+    const result = parsePersistedPortfolioConfig(
+      JSON.stringify(createPersistedPortfolioConfig(config)),
+      supportedSymbols,
+    );
+
+    expect(result.repaired).toBe(false);
+    expect(result.config.dataMode).toBe("cache");
+    expect(buildBacktestRequest(result.config).request?.data_mode).toBe("cache");
+  });
+
   it("preserves a valid persisted monthly contribution through parse and repair", () => {
     const config = {
       ...createDefaultPortfolioConfig(),

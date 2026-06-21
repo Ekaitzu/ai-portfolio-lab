@@ -18,6 +18,12 @@
   working web pages.
 - **1.0 Web Product Polish:** web-primary UX polish, docs cleanup, and
   Streamlit legacy/deprecation documentation.
+- **1.1 Guided Portfolio Flow:** shared browser-local portfolio state, friendly
+  asset labels, clearer workflow navigation, and basic/advanced controls.
+- **1.2 Financial Education And Explainability:** typed frontend education
+  catalog, contextual explanations, fixed diagrams, and richer Learn hub.
+- **1.3 Live Data And Cache Integration:** explicit demo, live historical, and
+  saved-cache data modes with shared backend provenance metadata.
 
 ## Later Candidates
 

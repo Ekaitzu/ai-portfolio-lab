@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { MetricCard } from "@/components/cards/metric-card";
 import { PortfolioValueChart } from "@/components/charts/portfolio-value-chart";
+import { DataSourcePanel } from "@/components/data/data-source-panel";
 import { MetricInfo } from "@/components/education/metric-info";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { LoadingState } from "@/components/feedback/loading-state";
@@ -13,7 +14,7 @@ import { usePortfolioSettings } from "@/components/forms/use-portfolio-settings"
 import { SectionCard } from "@/components/layout/section-card";
 import { DataTable } from "@/components/tables/data-table";
 import { Button } from "@/components/ui/button";
-import { runBacktest } from "@/lib/api";
+import { isRecoverableDataSourceError, runBacktest } from "@/lib/api";
 import {
   formatCurrency,
   formatPercent,
@@ -32,7 +33,7 @@ export function BacktestForm() {
   const [result, setResult] = useState<ConfiguredResult<BacktestResponse> | null>(
     null,
   );
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const resultIsStale = result !== null && result.fingerprint !== settings.fingerprint;
 
@@ -41,7 +42,7 @@ export function BacktestForm() {
     setResult(null);
     const { request, error: requestError } = settings.buildRequest();
     if (requestError !== null || request === null) {
-      setError(requestError ?? "Portfolio settings are incomplete.");
+      setError(new Error(requestError ?? "Portfolio settings are incomplete."));
       return;
     }
 
@@ -50,10 +51,16 @@ export function BacktestForm() {
       const fingerprint = settings.fingerprint;
       setResult({ fingerprint, value: await runBacktest(request) });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Simulation failed.");
+      setError(caught instanceof Error ? caught : new Error("Simulation failed."));
     } finally {
       setIsLoading(false);
     }
+  }
+
+  function handleUseDemoData(): void {
+    settings.setDataMode("demo");
+    setError(null);
+    setResult(null);
   }
 
   return (
@@ -64,7 +71,30 @@ export function BacktestForm() {
           <StatusBanner
             tone="error"
             title="Simulation could not run"
-            description={error}
+            description={error.message}
+            action={
+              settings.dataMode !== "demo" && isRecoverableDataSourceError(error) ? (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
+                    disabled={isLoading}
+                    onClick={handleSubmit}
+                    type="button"
+                  >
+                    {settings.dataMode === "live"
+                      ? "Retry live data"
+                      : "Retry saved data"}
+                  </button>
+                  <button
+                    className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
+                    onClick={handleUseDemoData}
+                    type="button"
+                  >
+                    Use demo data instead
+                  </button>
+                </div>
+              ) : undefined
+            }
           />
         ) : null}
         {isLoading ? <LoadingState label="Running historical simulation..." /> : null}
@@ -114,13 +144,7 @@ function BacktestResults({ result }: { result: BacktestResponse }) {
 
   return (
     <>
-      {result.used_demo_data ? (
-        <StatusBanner
-          tone="warning"
-          title="Demo result"
-          description="This output used artificial prices, not real market history. Use it only to inspect the app flow."
-        />
-      ) : null}
+      <DataSourcePanel dataSource={result.data_source} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           label="Final value"

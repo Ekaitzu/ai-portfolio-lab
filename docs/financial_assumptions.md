@@ -33,6 +33,14 @@ a simple rule rather than institutional optimization.
 
 ## Web App
 
-The v1.0 web app uses deterministic artificial demo prices by default so the app
-can run offline. Demo prices are not real market history. The web app presents
-existing package outputs and does not add new financial calculations.
+The v1.3 web app uses deterministic artificial demo prices by default so the app
+can run offline. Demo prices are not real market history. Live mode requests
+historical data from the external provider when a matching cache entry is
+unavailable or when a recent cache entry is older than the freshness policy.
+Historical closed ranges are treated as reusable after the request end date is
+more than seven days old. Cache-only mode never contacts the provider and fails
+clearly when matching saved data is unavailable or incompatible.
+
+Cached data may be older than a new provider request. External providers can be
+temporarily unavailable or return incomplete data. Live failures are not silently
+replaced with demo data.

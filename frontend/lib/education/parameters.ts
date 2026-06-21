@@ -95,9 +95,9 @@ export const PARAMETER_EDUCATION: ParameterEducation[] = [
     id: "data_mode",
     title: "Data source",
     explanation:
-      "Controls whether the app uses deterministic demo prices or attempts live/cached market data.",
+      "Controls whether the app uses deterministic demo prices, live historical provider data with cache, or saved cached data only.",
     tradeoff:
-      "Demo data works offline and is stable for learning. Live data is more realistic but can fail or change.",
+      "Demo data works offline and is stable for learning. Live historical data can fail or be incomplete. Cache-only avoids provider contact but needs a matching saved dataset.",
     relatedGlossaryKeys: ["asset"],
     learnAnchor: "simulation-assumptions",
   },

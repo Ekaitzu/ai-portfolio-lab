@@ -5,6 +5,7 @@ import { ParameterInfo } from "@/components/education/parameter-info";
 import { AssetCard } from "@/components/portfolio/asset-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { formatRequestedMode } from "@/lib/data-source";
 import type { DataMode, RebalanceFrequency } from "@/lib/types";
 
 import type { PortfolioSettingsController } from "./use-portfolio-settings";
@@ -19,6 +20,7 @@ export function PortfolioSettingsPanel({
   title = "Portfolio settings",
 }: PortfolioSettingsPanelProps) {
   const weightIsValid = Math.abs(settings.weightTotal - 100) <= 0.0001;
+  const dataSourceDescription = dataModeDescriptions[settings.dataMode];
 
   return (
     <Card>
@@ -226,10 +228,14 @@ export function PortfolioSettingsPanel({
                     settings.setDataMode(event.target.value as DataMode)
                   }
                 >
-                  <option value="demo">Demo data</option>
-                  <option value="live">Live or cached market data</option>
+                  <option value="demo">{formatRequestedMode("demo")}</option>
+                  <option value="live">{formatRequestedMode("live")}</option>
+                  <option value="cache">{formatRequestedMode("cache")}</option>
                 </select>
               </label>
+              <p className="text-xs leading-5 text-slate-500">
+                {dataSourceDescription}
+              </p>
               <ParameterInfo parameterId="data_mode" />
             </div>
           </div>
@@ -249,7 +255,27 @@ export function PortfolioSettingsPanel({
             description="Prices are artificial and results are only for exploring the app flow."
           />
         ) : null}
+        {settings.dataMode === "live" ? (
+          <StatusBanner
+            title="Live historical data active"
+            tone="info"
+            description="The app will request historical prices from the external provider only when a valid cache entry is unavailable."
+          />
+        ) : null}
+        {settings.dataMode === "cache" ? (
+          <StatusBanner
+            title="Saved market data only"
+            tone="info"
+            description="The app will use local cached prices only and will not contact the provider."
+          />
+        ) : null}
       </CardContent>
     </Card>
   );
 }
+
+const dataModeDescriptions: Record<DataMode, string> = {
+  demo: "Artificial and reproducible. No internet required.",
+  live: "Historical prices requested from the external provider and cached locally.",
+  cache: "Uses local cached data only and does not contact the provider.",
+};

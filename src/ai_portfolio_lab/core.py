@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 APP_NAME = "AI Portfolio Lab"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.3.0"
 
 
 @dataclass(frozen=True)
@@ -22,6 +22,6 @@ def get_app_metadata() -> AppMetadata:
         version=APP_VERSION,
         summary=(
             "Educational portfolio analysis lab with a FastAPI and Next.js "
-            "primary web product."
+            "guided explainable web product and live/cache data support."
         ),
     )

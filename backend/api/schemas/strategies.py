@@ -6,12 +6,11 @@ from ai_portfolio_lab.backtesting import RebalanceFrequency
 from ai_portfolio_lab.strategies import StrategyType
 from backend.api.schemas.backtest import (
     BacktestRequest,
-    DataMode,
     MetricsResponse,
     TimeSeriesPoint,
     TransactionPoint,
 )
-from backend.api.schemas.common import ApiModel
+from backend.api.schemas.common import ApiModel, DataMode, DataSourceResponse
 
 
 class StrategyParametersRequest(ApiModel):
@@ -73,5 +72,6 @@ class StrategyComparisonResponse(ApiModel):
 
     data_mode: DataMode
     used_demo_data: bool
+    data_source: DataSourceResponse
     comparison: list[StrategyComparisonRow]
     runs: list[StrategyRunResponse]

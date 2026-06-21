@@ -2,6 +2,8 @@ import type {
   AssetsResponse,
   BacktestRequest,
   BacktestResponse,
+  ApiErrorCode,
+  ApiErrorResponse,
   RiskRequest,
   RiskResponse,
   StrategyComparisonRequest,
@@ -10,6 +12,40 @@ import type {
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000/api";
+
+const RECOVERABLE_DATA_SOURCE_ERROR_CODES = new Set<ApiErrorCode>([
+  "CACHE_MISS",
+  "CACHE_CORRUPT",
+  "PROVIDER_UNAVAILABLE",
+  "PROVIDER_DATA_UNUSABLE",
+]);
+
+export class ApiClientError extends Error {
+  status: number;
+  code: ApiErrorCode;
+
+  constructor({
+    status,
+    code,
+    message,
+  }: {
+    status: number;
+    code: ApiErrorCode;
+    message: string;
+  }) {
+    super(message);
+    this.name = "ApiClientError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function isRecoverableDataSourceError(error: unknown): boolean {
+  return (
+    error instanceof ApiClientError &&
+    RECOVERABLE_DATA_SOURCE_ERROR_CODES.has(error.code)
+  );
+}
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -20,20 +56,35 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   if (!response.ok) {
-    const message = await readErrorMessage(response);
-    throw new Error(message);
+    throw await readApiError(response);
   }
   return (await response.json()) as T;
 }
 
-async function readErrorMessage(response: Response): Promise<string> {
+async function readApiError(response: Response): Promise<ApiClientError> {
   try {
-    const payload = (await response.json()) as { detail?: unknown };
+    const payload = (await response.json()) as ApiErrorResponse;
     if (typeof payload.detail === "string") {
-      return payload.detail;
+      return new ApiClientError({
+        status: response.status,
+        code: "UNKNOWN_ERROR",
+        message: payload.detail,
+      });
+    }
+    if (
+      typeof payload.detail === "object" &&
+      payload.detail !== null &&
+      !Array.isArray(payload.detail)
+    ) {
+      const code = readApiErrorCode(payload.detail.code);
+      const message =
+        typeof payload.detail.message === "string"
+          ? payload.detail.message
+          : `API request failed with status ${response.status}`;
+      return new ApiClientError({ status: response.status, code, message });
     }
     if (Array.isArray(payload.detail)) {
-      return payload.detail
+      const message = payload.detail
         .map((item) => {
           if (
             typeof item === "object" &&
@@ -46,11 +97,37 @@ async function readErrorMessage(response: Response): Promise<string> {
           return "Validation error";
         })
         .join("; ");
+      return new ApiClientError({
+        status: response.status,
+        code: "VALIDATION_ERROR",
+        message,
+      });
     }
   } catch {
-    return `API request failed with status ${response.status}`;
+    return new ApiClientError({
+      status: response.status,
+      code: "UNKNOWN_ERROR",
+      message: `API request failed with status ${response.status}`,
+    });
   }
-  return `API request failed with status ${response.status}`;
+  return new ApiClientError({
+    status: response.status,
+    code: "UNKNOWN_ERROR",
+    message: `API request failed with status ${response.status}`,
+  });
+}
+
+function readApiErrorCode(value: unknown): ApiErrorCode {
+  if (
+    value === "BAD_REQUEST" ||
+    value === "CACHE_MISS" ||
+    value === "CACHE_CORRUPT" ||
+    value === "PROVIDER_UNAVAILABLE" ||
+    value === "PROVIDER_DATA_UNUSABLE"
+  ) {
+    return value;
+  }
+  return "UNKNOWN_ERROR";
 }
 
 export function getAssets(): Promise<AssetsResponse> {

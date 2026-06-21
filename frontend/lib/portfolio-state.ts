@@ -419,7 +419,9 @@ function readRebalanceFrequency(
 }
 
 function readDataMode(value: unknown, fallback: DataMode): DataMode {
-  return value === "demo" || value === "live" ? value : fallback;
+  return value === "demo" || value === "live" || value === "cache"
+    ? value
+    : fallback;
 }
 
 function roundForFingerprint(value: number): number {

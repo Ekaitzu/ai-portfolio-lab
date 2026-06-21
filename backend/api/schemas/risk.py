@@ -2,8 +2,8 @@
 
 from pydantic import Field
 
-from backend.api.schemas.backtest import BacktestRequest, DataMode, TimeSeriesPoint
-from backend.api.schemas.common import ApiModel
+from backend.api.schemas.backtest import BacktestRequest, TimeSeriesPoint
+from backend.api.schemas.common import ApiModel, DataMode, DataSourceResponse
 
 
 class RiskRequest(BacktestRequest):
@@ -59,6 +59,7 @@ class RiskResponse(ApiModel):
 
     data_mode: DataMode
     used_demo_data: bool
+    data_source: DataSourceResponse
     drawdown: list[TimeSeriesPoint]
     max_drawdown_period: DrawdownPeriodResponse
     top_drawdown_periods: list[DrawdownPeriodResponse]

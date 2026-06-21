@@ -21,13 +21,22 @@ Next.js frontend -> FastAPI backend -> ai_portfolio_lab package
 - `risk/` provides drawdown, rolling, stress, exposure, and period analysis.
 - `strategies/` generates no-lookahead educational weight schedules.
 - `domain/` contains shared portfolio domain objects.
+- `domain/assets.py` contains the Python source of truth for educational asset
+  metadata used by APIs and web labels.
 - `ui/` contains Streamlit presentation helpers for the legacy UI.
+- `frontend/lib/education/` contains typed static education content for the
+  web app. It does not own financial calculations or API data.
 
 Financial, risk, and strategy calculations stay in `src/ai_portfolio_lab/`.
 FastAPI routes validate and serialize. Next.js components present data and call
 the API. UI files should not duplicate calculation formulas.
 
-Version 1.0 is product polish and migration cleanup only. It keeps endpoint
-paths stable, keeps demo data as the default web flow, and does not add
-authentication, databases, Docker, deployment, ML, broker integration,
-recommendations, or trading automation.
+Version 1.3 adds explicit demo, live historical, and saved-cache data modes. A
+shared backend data service loads cleaned prices and provenance for backtest,
+risk, and strategy endpoints. Demo data remains the default web flow.
+
+The application market-data cache defaults to `data/cache` and can be moved with
+`AI_PORTFOLIO_LAB_CACHE_DIR`. API responses expose data-source provenance but do
+not expose local filesystem paths. Cache CSV files have sidecar metadata with
+provider, interval, request range, actual range, symbols, and original retrieval
+time so live mode can apply deterministic freshness checks.

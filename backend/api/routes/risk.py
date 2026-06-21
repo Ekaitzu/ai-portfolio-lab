@@ -50,6 +50,7 @@ def run_risk_endpoint(request: RiskRequest) -> RiskResponse:
         return serialize_risk_response(
             data_mode=request.data_mode,
             used_demo_data=context.used_demo_data,
+            data_source=context.data_source,
             drawdown=calculate_drawdown_series(returns),
             max_drawdown_period=get_max_drawdown_period(returns),
             top_drawdown_periods=get_top_drawdown_periods(

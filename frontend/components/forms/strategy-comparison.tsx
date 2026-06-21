@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { MetricCard } from "@/components/cards/metric-card";
 import { TimeSeriesLineChart } from "@/components/charts/time-series-line-chart";
+import { DataSourcePanel } from "@/components/data/data-source-panel";
 import { MetricInfo } from "@/components/education/metric-info";
 import { ParameterInfo } from "@/components/education/parameter-info";
 import { StrategyEducationCard } from "@/components/education/strategy-education-card";
@@ -17,7 +18,7 @@ import { DataTable } from "@/components/tables/data-table";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { compareStrategies } from "@/lib/api";
+import { compareStrategies, isRecoverableDataSourceError } from "@/lib/api";
 import { getStrategyEducation } from "@/lib/education/lookups";
 import { SUPPORTED_STRATEGY_TYPES } from "@/lib/education/validation";
 import { formatCurrency, formatPercent } from "@/lib/format";
@@ -53,7 +54,7 @@ export function StrategyComparison() {
   const [cashLikeAsset, setCashLikeAsset] = useState("None");
   const [result, setResult] =
     useState<ConfiguredResult<StrategyComparisonResponse> | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const strategyFingerprint = [
     settings.fingerprint,
@@ -94,24 +95,26 @@ export function StrategyComparison() {
     setError(null);
     setResult(null);
     if (selectedStrategies.length === 0) {
-      setError("Choose at least one educational approach.");
+      setError(new Error("Choose at least one educational approach."));
       return;
     }
     if (needsDefensiveHolding && cashLikeAsset === "None") {
-      setError("Trend and volatility rules need a defensive holding.");
+      setError(new Error("Trend and volatility rules need a defensive holding."));
       return;
     }
     if (
       cashLikeAsset !== "None" &&
       !settings.selectedSymbols.includes(cashLikeAsset)
     ) {
-      setError("The defensive holding must be part of the saved portfolio.");
+      setError(
+        new Error("The defensive holding must be part of the saved portfolio."),
+      );
       return;
     }
 
     const { request, error: requestError } = settings.buildRequest();
     if (requestError !== null || request === null) {
-      setError(requestError ?? "Portfolio settings are incomplete.");
+      setError(new Error(requestError ?? "Portfolio settings are incomplete."));
       return;
     }
 
@@ -126,11 +129,19 @@ export function StrategyComparison() {
       });
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Approach comparison failed.",
+        caught instanceof Error
+          ? caught
+          : new Error("Approach comparison failed."),
       );
     } finally {
       setIsLoading(false);
     }
+  }
+
+  function handleUseDemoData(): void {
+    settings.setDataMode("demo");
+    setError(null);
+    setResult(null);
   }
 
   function buildStrategyParameters(
@@ -319,7 +330,30 @@ export function StrategyComparison() {
           <StatusBanner
             tone="error"
             title="Approach comparison could not run"
-            description={error}
+            description={error.message}
+            action={
+              settings.dataMode !== "demo" && isRecoverableDataSourceError(error) ? (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
+                    disabled={isLoading}
+                    onClick={handleSubmit}
+                    type="button"
+                  >
+                    {settings.dataMode === "live"
+                      ? "Retry live data"
+                      : "Retry saved data"}
+                  </button>
+                  <button
+                    className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
+                    onClick={handleUseDemoData}
+                    type="button"
+                  >
+                    Use demo data instead
+                  </button>
+                </div>
+              ) : undefined
+            }
           />
         ) : null}
         {isLoading ? <LoadingState label="Comparing educational approaches..." /> : null}
@@ -357,13 +391,7 @@ function StrategyResults({ result }: { result: StrategyComparisonResponse }) {
   const firstRun = result.runs[0];
   return (
     <>
-      {result.used_demo_data ? (
-        <StatusBanner
-          title="Demo result"
-          tone="warning"
-          description="This comparison used artificial prices, not real market history."
-        />
-      ) : null}
+      <DataSourcePanel dataSource={result.data_source} />
       <div className="grid gap-4 sm:grid-cols-3">
         <MetricCard
           label="Approaches"

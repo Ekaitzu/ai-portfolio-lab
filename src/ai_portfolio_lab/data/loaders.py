@@ -6,7 +6,6 @@ from pathlib import Path
 import pandas as pd
 
 from ai_portfolio_lab.data.cache import (
-    DEFAULT_CACHE_ROOT,
     build_cache_key,
     cache_exists,
     get_cache_dir,
@@ -18,16 +17,7 @@ from ai_portfolio_lab.data.cleaning import (
     align_price_frame,
     clean_price_frame,
 )
-
-DEFAULT_ASSETS: tuple[str, ...] = (
-    "SPY",
-    "QQQ",
-    "GLD",
-    "TLT",
-    "SHY",
-    "BTC-USD",
-    "ETH-USD",
-)
+from ai_portfolio_lab.domain import DEFAULT_ASSETS as DEFAULT_ASSETS
 
 
 def download_price_history(
@@ -65,7 +55,7 @@ def load_price_history(
     interval: str = "1d",
     *,
     use_cache: bool = True,
-    cache_root: Path | str = DEFAULT_CACHE_ROOT,
+    cache_root: Path | str | None = None,
 ) -> pd.DataFrame:
     """Load adjusted prices, using raw and processed CSV caches when available."""
     normalized_symbols = _normalize_symbols(symbols)

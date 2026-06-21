@@ -20,6 +20,10 @@ with clear assumptions and no recommendation language.
   exposure, and concentration.
 - Compare simple educational strategy rules generated without lookahead.
 - Use deterministic artificial demo data by default in the web app.
+- Use live historical data with local caching or saved cache-only data when
+  explicitly selected.
+- Read contextual explanations for displayed metrics, risk views, strategy
+  rules, advanced settings, and glossary terms.
 
 ## Out Of Scope
 
@@ -27,9 +31,8 @@ No investment recommendations, ML, prediction models, broker integration,
 automatic trading, authentication, databases, deployment, Docker, payments,
 taxes, leverage, shorting, or advanced execution modeling.
 
-## Version 1.0
+## Version 1.3
 
-Version 1.0 makes `frontend/ + backend/api/` the primary UI and documents
-Streamlit as legacy. It improves layout, navigation, empty/loading/error states,
-metric cards, charts, tables, and educational copy without changing calculation
-behavior.
+Version 1.3 adds data-source selection for deterministic demo data, live
+historical provider data with cache, and saved cache-only data. API responses
+include provenance metadata without changing numerical result meaning.

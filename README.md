@@ -3,9 +3,10 @@
 AI Portfolio Lab is an educational portfolio laboratory for historical
 simulation, risk review, and strategy comparison.
 
-Version 1.0 makes the FastAPI + Next.js web app the primary product experience.
-It does not change financial calculations, add new strategies, add machine
-learning, provide recommendations, connect to brokers, or automate trading.
+Version 1.3 adds explicit demo, live historical, and saved-cache data modes with
+data-source provenance. It does not change financial calculations, strategy
+logic, risk formulas, add machine learning, provide recommendations, connect to
+brokers, or automate trading.
 
 ## Primary Web App
 
@@ -30,13 +31,33 @@ frontend/ + backend/api/
 
 The web app includes:
 
-- `/backtest` for historical simulation;
-- `/risk` for risk dashboard views;
-- `/strategies` for educational strategy comparison;
-- `/methodology` for assumptions, limitations, and migration status.
+- `/backtest` for Build & Simulate;
+- `/risk` for Understand Risk;
+- `/strategies` for Compare Approaches;
+- `/methodology` for Learn.
+
+Portfolio settings are shared across these pages in local browser storage under
+the versioned key `ai-portfolio-lab:portfolio-config`.
 
 Demo data is the default for deterministic offline flows. It is artificial and
-not real market history.
+not real market history. Live historical data uses the existing yfinance-backed
+loader and the local application market-data cache.
+
+## Market Data Cache
+
+The application market-data cache defaults to `data/cache`. To move it to
+another drive on Windows:
+
+```powershell
+setx AI_PORTFOLIO_LAB_CACHE_DIR "D:\AI-Portfolio-Lab-Cache"
+```
+
+This setting only controls AI Portfolio Lab market-data files. It is separate
+from `UV_CACHE_DIR`, npm cache, and other tool caches.
+
+Live mode reuses historical closed-range cache entries and refreshes recent
+cache entries after 24 hours. Saved-cache mode uses valid matching cache entries
+regardless of age and never contacts the provider.
 
 ## Setup
 
@@ -62,7 +83,7 @@ npm run build
 ## Legacy Streamlit UI
 
 Streamlit remains available as a legacy UI during the web migration. It is not
-removed in v1.0.
+removed in v1.3.
 
 ```bash
 uv run streamlit run app/streamlit_app.py
@@ -75,6 +96,8 @@ Dependency warning review notes are tracked in `docs/dependency_warnings.md`.
 
 - `backend/` contains FastAPI routes, schemas, shared services, and serializers.
 - `frontend/` contains the primary Next.js web app.
+- `frontend/lib/education/` contains typed static education content for web
+  explanations and Learn links.
 - `app/` contains the legacy Streamlit UI.
 - `src/ai_portfolio_lab/` contains typed package code for data, backtesting,
   risk, strategy, domain, and Streamlit UI helpers.

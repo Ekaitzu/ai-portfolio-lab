@@ -42,6 +42,11 @@ historical series to provider symbols internally, load/cache provider data, then
 rename analytical columns back to stable instrument IDs before calling existing
 calculation engines.
 
+Version 1.5 adds requested/effective market-date handling and a reusable
+`/api/data/readiness` preflight. Backend services normalize legitimate
+non-trading request boundaries to real observation dates, reject genuine
+coverage gaps, and expose effective ranges without changing analytics formulas.
+
 The application market-data cache defaults to `data/cache` and can be moved with
 `AI_PORTFOLIO_LAB_CACHE_DIR`. API responses expose data-source provenance but do
 not expose local filesystem paths. Cache CSV files have sidecar metadata with
@@ -52,3 +57,6 @@ checks. Older CSV or metadata entries without this provenance are invalidated.
 
 Production API request schemas accept `auto`, `live`, or `cache_only`. `auto` is
 the default and never uses demo, synthetic, proxy, or similar-asset data.
+Provider requests use bounded retries for transient failures only. Invalid exact
+series, empty responses, malformed frames, cache metadata mismatches, and
+coverage failures remain typed errors.

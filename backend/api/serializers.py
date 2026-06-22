@@ -38,6 +38,11 @@ from backend.api.schemas.common import (
 from backend.api.schemas.common import (
     ExposureResponse as CatalogExposureResponse,
 )
+from backend.api.schemas.readiness import (
+    DataReadinessRecord,
+    DataReadinessResponse,
+    ReadinessStatus,
+)
 from backend.api.schemas.risk import (
     ConcentrationResponse,
     DrawdownPeriodResponse,
@@ -51,7 +56,7 @@ from backend.api.schemas.strategies import (
     StrategyComparisonRow,
     StrategyRunResponse,
 )
-from backend.api.services import DataSourceMetadata
+from backend.api.services import DataSourceMetadata, ReadinessResult
 
 
 def serialize_backtest_result(
@@ -107,11 +112,55 @@ def data_source_to_response(data_source: DataSourceMetadata) -> DataSourceRespon
         requested_end_date=data_source.requested_end_date,
         actual_start_date=data_source.actual_start_date,
         actual_end_date=data_source.actual_end_date,
+        effective_start_date=data_source.effective_start_date,
+        effective_end_date=data_source.effective_end_date,
         price_series_semantics=data_source.price_series_semantics,
         adjustment_basis=data_source.adjustment_basis,
         validation_policy=data_source.validation_policy,
         alignment_policy=data_source.alignment_policy,
         warnings=data_source.warnings,
+    )
+
+
+def readiness_to_response(result: ReadinessResult) -> DataReadinessResponse:
+    """Serialize market-data readiness diagnostics."""
+    return DataReadinessResponse(
+        ready=result.ready,
+        status=result.status,
+        requested_start_date=result.requested_start_date,
+        requested_end_date=result.requested_end_date,
+        effective_start_date=result.effective_start_date,
+        effective_end_date=result.effective_end_date,
+        limiting_instrument_id=result.limiting_instrument_id,
+        warnings=result.warnings,
+        records=[
+            DataReadinessRecord(
+                instrument_id=record.instrument_id,
+                display_name=record.display_name,
+                provider=record.provider,
+                provider_symbol=record.provider_symbol,
+                listing_id=record.listing_id,
+                cache_status=record.cache_status,
+                cache_freshness=record.cache_freshness,
+                requested_start_date=record.requested_start_date,
+                requested_end_date=record.requested_end_date,
+                available_start_date=record.available_start_date,
+                available_end_date=record.available_end_date,
+                effective_start_date=record.effective_start_date,
+                effective_end_date=record.effective_end_date,
+                earliest_observation=record.earliest_observation,
+                latest_observation=record.latest_observation,
+                observation_count=record.observation_count,
+                currency=record.currency,
+                series_type=record.series_type,
+                adjustment_basis=record.adjustment_basis,
+                readiness_status=cast(ReadinessStatus, record.readiness_status),
+                validation_message=record.validation_message,
+                retryable=record.retryable,
+                recovery_action=record.recovery_action,
+            )
+            for record in result.records
+        ],
     )
 
 

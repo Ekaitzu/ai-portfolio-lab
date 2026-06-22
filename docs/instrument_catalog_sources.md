@@ -1,6 +1,6 @@
 # Instrument Catalog Sources
 
-Version 1.4 introduces an educational real-instrument catalog for browsing and
+Version 1.4 introduced an educational real-instrument catalog for browsing and
 simulation setup. It is not broker availability, tax guidance, fee advice, or a
 recommendation list.
 
@@ -23,13 +23,18 @@ validated separately and represent the exact instrument/share class.
 
 - `exact_market_price`: selectable for simulation when the instrument, preferred
   listing, and provider series are verified.
-- `index_proxy`: browsable only in v1.4. No proxy-consent flow exists yet.
+- `index_proxy`: browsable only. No proxy-consent flow exists yet.
 - `reference_only`: browsable only. Analytics attempts return
   `INSTRUMENT_HISTORY_UNAVAILABLE`.
 
-Demo mode remains artificial and reproducible. Instrument history support
-describes capability; current execution source describes the data actually used
-for a result.
+Production analytics do not accept demo, synthetic, proxy, or substitute
+history. Instrument history support describes catalog capability; current
+execution source describes whether a result used verified cache or a provider
+fetch.
+
+Version 1.5 readiness checks expose requested calendar dates and effective
+market-observation dates. Weekend or holiday boundaries may normalize to nearby
+real observations, but genuine missing coverage remains a typed error.
 
 ## Broker-Safe Wording
 
@@ -42,4 +47,4 @@ or suitable for any individual user.
 
 Future catalog entities may cover broker availability, fee schedules, tax
 treatment, custody, commissions, foreign exchange, minimums, and fund-transfer
-eligibility. These are intentionally out of scope for v1.4.
+eligibility. These remain intentionally out of scope.

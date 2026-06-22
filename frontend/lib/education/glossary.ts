@@ -153,14 +153,14 @@ export const GLOSSARY: GlossaryEntry[] = [
     key: "ongoing-charge",
     term: "Ongoing charge",
     definition:
-      "A product metadata field that may change over time. It is shown only with source context and is not used in v1.4 return calculations.",
+      "A product metadata field that may change over time. It is shown only with source context and is not used in return calculations.",
     relatedKeys: ["ETF", "tracking-difference"],
   },
   {
     key: "tracking-difference",
     term: "Tracking difference",
     definition:
-      "The difference between fund performance and the index it aims to track. It is not modeled separately in v1.4.",
+      "The difference between fund performance and the index it aims to track. It is not modeled separately.",
     relatedKeys: ["index", "ongoing-charge"],
   },
   {

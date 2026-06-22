@@ -4,6 +4,8 @@ import type {
   BacktestResponse,
   ApiErrorCode,
   ApiErrorResponse,
+  DataReadinessRequest,
+  DataReadinessResponse,
   InstrumentInfo,
   InstrumentsResponse,
   RiskRequest,
@@ -21,6 +23,16 @@ const RECOVERABLE_DATA_SOURCE_ERROR_CODES = new Set<ApiErrorCode>([
   "PROVIDER_UNAVAILABLE",
   "PROVIDER_DATA_UNUSABLE",
   "HISTORICAL_COVERAGE_UNAVAILABLE",
+  "START_COVERAGE_UNAVAILABLE",
+  "END_COVERAGE_UNAVAILABLE",
+  "NO_COMMON_EFFECTIVE_RANGE",
+  "INSUFFICIENT_OBSERVATIONS",
+  "PROVIDER_TIMEOUT",
+  "PROVIDER_RATE_LIMIT",
+  "PROVIDER_TEMPORARY_FAILURE",
+  "INVALID_EXACT_SERIES",
+  "CACHE_METADATA_MISMATCH",
+  "UNSUPPORTED_CALENDAR_MAPPING",
 ]);
 
 export class ApiClientError extends Error {
@@ -128,6 +140,16 @@ function readApiErrorCode(value: unknown): ApiErrorCode {
     value === "PROVIDER_UNAVAILABLE" ||
     value === "PROVIDER_DATA_UNUSABLE" ||
     value === "HISTORICAL_COVERAGE_UNAVAILABLE" ||
+    value === "START_COVERAGE_UNAVAILABLE" ||
+    value === "END_COVERAGE_UNAVAILABLE" ||
+    value === "NO_COMMON_EFFECTIVE_RANGE" ||
+    value === "INSUFFICIENT_OBSERVATIONS" ||
+    value === "PROVIDER_TIMEOUT" ||
+    value === "PROVIDER_RATE_LIMIT" ||
+    value === "PROVIDER_TEMPORARY_FAILURE" ||
+    value === "INVALID_EXACT_SERIES" ||
+    value === "CACHE_METADATA_MISMATCH" ||
+    value === "UNSUPPORTED_CALENDAR_MAPPING" ||
     value === "UNKNOWN_INSTRUMENT" ||
     value === "INSTRUMENT_HISTORY_UNAVAILABLE" ||
     value === "MIXED_IDENTIFIER_MODES" ||
@@ -156,6 +178,15 @@ export function getInstrument(instrumentId: string): Promise<InstrumentInfo> {
 
 export function runBacktest(request: BacktestRequest): Promise<BacktestResponse> {
   return requestJson<BacktestResponse>("/backtest", {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+}
+
+export function checkDataReadiness(
+  request: DataReadinessRequest,
+): Promise<DataReadinessResponse> {
+  return requestJson<DataReadinessResponse>("/data/readiness", {
     method: "POST",
     body: JSON.stringify(request),
   });

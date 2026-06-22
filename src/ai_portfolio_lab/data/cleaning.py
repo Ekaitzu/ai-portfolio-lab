@@ -67,10 +67,19 @@ def align_price_frame(
     if index.has_duplicates:
         raise DataValidationError("Price data contains duplicate dates.")
 
-    aligned = normalized.sort_index()
+    observed = normalized.sort_index()
+    last_observations = {
+        column: observed[column].dropna().index.max() for column in observed.columns
+    }
+    aligned = observed
     union_index = pd.DatetimeIndex(aligned.index.unique()).sort_values()
     union_index.name = "date"
-    aligned = aligned.reindex(union_index).ffill().dropna(axis=0, how="any")
+    aligned = aligned.reindex(union_index).ffill()
+    for column, last_observation in last_observations.items():
+        if pd.isna(last_observation):
+            continue
+        aligned.loc[aligned.index > last_observation, column] = np.nan
+    aligned = aligned.dropna(axis=0, how="any")
     aligned.index.name = "date"
     aligned = aligned.astype(float)
 

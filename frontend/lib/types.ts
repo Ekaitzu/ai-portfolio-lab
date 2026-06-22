@@ -8,6 +8,16 @@ export type ApiErrorCode =
   | "PROVIDER_UNAVAILABLE"
   | "PROVIDER_DATA_UNUSABLE"
   | "HISTORICAL_COVERAGE_UNAVAILABLE"
+  | "START_COVERAGE_UNAVAILABLE"
+  | "END_COVERAGE_UNAVAILABLE"
+  | "NO_COMMON_EFFECTIVE_RANGE"
+  | "INSUFFICIENT_OBSERVATIONS"
+  | "PROVIDER_TIMEOUT"
+  | "PROVIDER_RATE_LIMIT"
+  | "PROVIDER_TEMPORARY_FAILURE"
+  | "INVALID_EXACT_SERIES"
+  | "CACHE_METADATA_MISMATCH"
+  | "UNSUPPORTED_CALENDAR_MAPPING"
   | "UNKNOWN_INSTRUMENT"
   | "INSTRUMENT_HISTORY_UNAVAILABLE"
   | "MIXED_IDENTIFIER_MODES"
@@ -19,7 +29,12 @@ export type ApiErrorCode =
 export type ApiErrorResponse = {
   detail?:
     | string
-    | { code?: string; message?: string }
+    | {
+        code?: string;
+        message?: string;
+        retryable?: boolean;
+        recovery_action?: string;
+      }
     | Array<{ msg?: string } | Record<string, unknown>>;
 };
 
@@ -175,6 +190,8 @@ export type DataSourceMetadata = {
   requested_end_date: string;
   actual_start_date: string | null;
   actual_end_date: string | null;
+  effective_start_date: string | null;
+  effective_end_date: string | null;
   price_series_semantics: string;
   adjustment_basis: string;
   validation_policy: string;
@@ -204,6 +221,60 @@ export type BacktestResponse = {
   metrics: BacktestMetrics;
   annual_returns: AnnualReturnPoint[];
   benchmark_values: TimeSeriesPoint[] | null;
+};
+
+export type DataReadinessStatus =
+  | "ready_cached"
+  | "ready_fetched"
+  | "fetch_required"
+  | "provider_unavailable"
+  | "insufficient_coverage"
+  | "invalid_series"
+  | "unsupported_instrument"
+  | "cache_only_miss"
+  | "cache_rejected";
+
+export type DataReadinessRequest = BacktestRequest & {
+  fetch_policy: "check_only" | "fetch_if_needed";
+  defensive_instrument_id?: string | null;
+};
+
+export type DataReadinessRecord = {
+  instrument_id: string;
+  display_name: string;
+  provider: string | null;
+  provider_symbol: string | null;
+  listing_id: string | null;
+  cache_status: string;
+  cache_freshness: string;
+  requested_start_date: string;
+  requested_end_date: string;
+  available_start_date: string | null;
+  available_end_date: string | null;
+  effective_start_date: string | null;
+  effective_end_date: string | null;
+  earliest_observation: string | null;
+  latest_observation: string | null;
+  observation_count: number;
+  currency: string | null;
+  series_type: string | null;
+  adjustment_basis: string;
+  readiness_status: DataReadinessStatus;
+  validation_message: string;
+  retryable: boolean;
+  recovery_action: string | null;
+};
+
+export type DataReadinessResponse = {
+  ready: boolean;
+  status: string;
+  requested_start_date: string;
+  requested_end_date: string;
+  effective_start_date: string | null;
+  effective_end_date: string | null;
+  limiting_instrument_id: string | null;
+  records: DataReadinessRecord[];
+  warnings: string[];
 };
 
 export type RiskRequest = BacktestRequest & {

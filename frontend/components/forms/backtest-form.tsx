@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { MetricCard } from "@/components/cards/metric-card";
 import { PortfolioValueChart } from "@/components/charts/portfolio-value-chart";
+import { DataReadinessPanel } from "@/components/data/data-readiness-panel";
 import { DataSourcePanel } from "@/components/data/data-source-panel";
 import { MetricInfo } from "@/components/education/metric-info";
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -14,7 +15,11 @@ import { usePortfolioSettings } from "@/components/forms/use-portfolio-settings"
 import { SectionCard } from "@/components/layout/section-card";
 import { DataTable } from "@/components/tables/data-table";
 import { Button } from "@/components/ui/button";
-import { isRecoverableDataSourceError, runBacktest } from "@/lib/api";
+import {
+  checkDataReadiness,
+  isRecoverableDataSourceError,
+  runBacktest,
+} from "@/lib/api";
 import {
   formatCurrency,
   formatPercent,
@@ -26,6 +31,7 @@ import type { ConfiguredResult } from "@/lib/portfolio-state";
 import type {
   AnnualReturnPoint,
   BacktestResponse,
+  DataReadinessResponse,
   TransactionPoint,
 } from "@/lib/types";
 
@@ -34,14 +40,53 @@ export function BacktestForm() {
   const [result, setResult] = useState<ConfiguredResult<BacktestResponse> | null>(
     null,
   );
+  const [readiness, setReadiness] =
+    useState<ConfiguredResult<DataReadinessResponse> | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isCheckingReadiness, setIsCheckingReadiness] = useState(false);
   const resultIsStale = result !== null && result.fingerprint !== settings.fingerprint;
+  const readinessIsCurrent =
+    readiness !== null && readiness.fingerprint === settings.fingerprint;
   const readinessIssues = getSimulationReadinessIssues(
     settings.config,
     settings.instrumentDetails,
   );
-  const canSubmit = readinessIssues.length === 0 && !isLoading;
+  const canCheckReadiness = readinessIssues.length === 0;
+  const canSubmit =
+    canCheckReadiness &&
+    readinessIsCurrent &&
+    readiness?.value.ready === true &&
+    !isLoading &&
+    !isCheckingReadiness;
+
+  async function handleReadinessCheck(fetchPolicy: "check_only" | "fetch_if_needed") {
+    setError(null);
+    const { request, error: requestError } = settings.buildRequest();
+    if (requestError !== null || request === null) {
+      setError(new Error(requestError ?? "Portfolio settings are incomplete."));
+      return;
+    }
+    setIsCheckingReadiness(true);
+    try {
+      const fingerprint = settings.fingerprint;
+      setReadiness({
+        fingerprint,
+        value: await checkDataReadiness({
+          ...request,
+          fetch_policy: fetchPolicy,
+          defensive_instrument_id:
+            settings.defensiveInstrumentId === "None"
+              ? null
+              : settings.defensiveInstrumentId,
+        }),
+      });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught : new Error("Data check failed."));
+    } finally {
+      setIsCheckingReadiness(false);
+    }
+  }
 
   async function handleSubmit(): Promise<void> {
     setError(null);
@@ -108,6 +153,15 @@ export function BacktestForm() {
                   }
                 />
               ) : null}
+              <DataReadinessPanel
+                readiness={readiness?.value ?? null}
+                isCurrent={readinessIsCurrent}
+                isLoading={isCheckingReadiness}
+                canCheck={canCheckReadiness}
+                canFetch={settings.dataMode !== "cache_only"}
+                onCheck={() => void handleReadinessCheck("check_only")}
+                onFetch={() => void handleReadinessCheck("fetch_if_needed")}
+              />
               {isLoading ? (
                 <LoadingState label="Running historical simulation..." />
               ) : null}
@@ -115,7 +169,12 @@ export function BacktestForm() {
                 type="button"
                 onClick={handleSubmit}
                 disabled={!canSubmit}
-                title={readinessIssues[0]}
+                title={
+                  readinessIssues[0] ??
+                  (!canSubmit
+                    ? "Check data readiness before running."
+                    : undefined)
+                }
                 className="w-full sm:w-auto"
               >
                 {isLoading ? "Running..." : "Run Historical Simulation"}

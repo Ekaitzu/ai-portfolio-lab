@@ -4,6 +4,7 @@ import {
   formatActualSource,
   formatDataSourceRange,
   formatDataSourceSummary,
+  formatEffectiveDataSourceRange,
   formatRequestedMode,
 } from "./data-source";
 import type { DataSourceMetadata } from "./types";
@@ -23,6 +24,8 @@ const baseDataSource: DataSourceMetadata = {
   requested_end_date: "2024-12-31",
   actual_start_date: "2020-01-02",
   actual_end_date: "2024-12-30",
+  effective_start_date: "2020-01-02",
+  effective_end_date: "2024-12-30",
   price_series_semantics: "portfolio_aligned_adjusted_close",
   adjustment_basis: "adjusted_close_when_available_else_close",
   validation_policy: "real_market_data_v1",
@@ -50,6 +53,19 @@ describe("data-source helpers", () => {
         ...baseDataSource,
         actual_start_date: null,
         actual_end_date: null,
+      }),
+    ).toBe("Unavailable");
+  });
+
+  it("formats effective market ranges separately", () => {
+    expect(formatEffectiveDataSourceRange(baseDataSource)).toBe(
+      "2020-01-02 to 2024-12-30",
+    );
+    expect(
+      formatEffectiveDataSourceRange({
+        ...baseDataSource,
+        effective_start_date: null,
+        effective_end_date: null,
       }),
     ).toBe("Unavailable");
   });

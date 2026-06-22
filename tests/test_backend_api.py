@@ -133,6 +133,8 @@ def test_backtest_endpoint_runs_auto_real_data_flow(
     assert payload["data_source"]["price_series_semantics"] == (
         "portfolio_aligned_adjusted_close"
     )
+    assert payload["data_source"]["effective_start_date"] == "2024-01-02"
+    assert payload["data_source"]["effective_end_date"] == "2024-03-29"
     assert len(payload["portfolio_values"]) > 0
     assert len(payload["returns"]) > 0
     assert payload["portfolio_values"][0]["date"] == "2024-01-02"
@@ -211,6 +213,7 @@ def test_backtest_endpoint_cache_miss_returns_typed_404(
             "No saved market data is available for the requested symbols and date "
             "range. Use automatic or live market data to populate the cache."
         ),
+        "retryable": False,
     }
 
 
@@ -253,7 +256,7 @@ def test_backtest_endpoint_provider_failure_returns_typed_503(
     response = client.post("/api/backtest", json=_payload())
 
     assert response.status_code == 503
-    assert response.json()["detail"]["code"] == "PROVIDER_UNAVAILABLE"
+    assert response.json()["detail"]["code"] == "PROVIDER_TEMPORARY_FAILURE"
 
 
 def test_backtest_endpoint_unusable_provider_data_returns_typed_502(
@@ -302,7 +305,64 @@ def test_backtest_endpoint_coverage_error_returns_typed_422(
     response = client.post("/api/backtest", json=_payload())
 
     assert response.status_code == 422
-    assert response.json()["detail"]["code"] == "HISTORICAL_COVERAGE_UNAVAILABLE"
+    assert response.json()["detail"]["code"] == "START_COVERAGE_UNAVAILABLE"
+
+
+def test_readiness_endpoint_check_only_reports_fetch_required(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
+    payload = _payload()
+    payload["fetch_policy"] = "check_only"
+
+    response = client.post("/api/data/readiness", json=payload)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ready"] is False
+    assert body["status"] == "fetch_required"
+    assert {record["readiness_status"] for record in body["records"]} == {
+        "fetch_required"
+    }
+
+
+def test_readiness_endpoint_fetch_if_needed_reports_ready(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
+    _mock_provider(monkeypatch)
+    payload = _payload()
+    payload["fetch_policy"] = "fetch_if_needed"
+
+    response = client.post("/api/data/readiness", json=payload)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ready"] is True
+    assert body["effective_start_date"] == "2024-01-02"
+    assert body["effective_end_date"] == "2024-03-29"
+    assert {record["readiness_status"] for record in body["records"]} == {
+        "ready_fetched"
+    }
+
+
+def test_readiness_endpoint_cache_only_reports_cache_miss(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
+    payload = _payload()
+    payload["data_mode"] = "cache_only"
+    payload["fetch_policy"] = "check_only"
+
+    response = client.post("/api/data/readiness", json=payload)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ready"] is False
+    assert body["status"] == "cache_only_miss"
 
 
 def test_risk_endpoint_runs_auto_real_data_flow(

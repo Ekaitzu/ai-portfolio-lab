@@ -1,5 +1,9 @@
 """Shared backend service helpers for API routes."""
 
+from __future__ import annotations
+
+import logging
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -35,15 +39,25 @@ from ai_portfolio_lab.domain import (
 )
 from backend.api.errors import (
     CacheCorruptError,
+    CacheMetadataMismatchError,
     CacheUnavailableError,
+    EndCoverageUnavailableError,
     ExternalDataError,
     HistoricalCoverageError,
     InstrumentHistoryUnavailableError,
+    InsufficientObservationsError,
     InvalidAuxiliaryInstrumentError,
+    InvalidExactSeriesError,
     InvalidInstrumentWeightsError,
     MixedIdentifierModesError,
+    NoCommonEffectiveRangeError,
     ProviderDataUnusableError,
+    ProviderRateLimitError,
+    ProviderTemporaryFailureError,
+    ProviderTimeoutError,
+    StartCoverageUnavailableError,
     UnknownInstrumentError,
+    UnsupportedCalendarMappingError,
 )
 from backend.api.schemas.backtest import BacktestRequest
 from backend.api.schemas.common import ActualDataSource, DataMode
@@ -57,6 +71,15 @@ PROCESSED_PRICE_SERIES_SEMANTICS = "portfolio_aligned_adjusted_close"
 ADJUSTMENT_BASIS = "adjusted_close_when_available_else_close"
 VALIDATION_POLICY = "real_market_data_v1"
 ALIGNMENT_POLICY = "forward_fill_after_first_real_observation_on_union_dates"
+EXCHANGE_BOUNDARY_TOLERANCE = timedelta(days=7)
+CRYPTO_BOUNDARY_TOLERANCE = timedelta(days=1)
+EXCHANGE_INTERNAL_GAP_LIMIT = timedelta(days=10)
+CRYPTO_INTERNAL_GAP_LIMIT = timedelta(days=2)
+MIN_EFFECTIVE_OBSERVATIONS = 2
+PROVIDER_MAX_ATTEMPTS = 3
+PROVIDER_BACKOFF_SECONDS = 0.05
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -74,6 +97,8 @@ class DataSourceMetadata:
     requested_end_date: str
     actual_start_date: str | None
     actual_end_date: str | None
+    effective_start_date: str | None
+    effective_end_date: str | None
     price_series_semantics: str
     adjustment_basis: str
     validation_policy: str
@@ -90,6 +115,7 @@ class PriceDataContext:
 
     prices: pd.DataFrame
     data_source: DataSourceMetadata
+    coverage: CoverageReport
 
 
 @dataclass(frozen=True)
@@ -110,6 +136,83 @@ class CachedPriceFrame:
 
     prices: pd.DataFrame
     metadata: CacheMetadata
+    coverage: CoverageReport
+
+
+@dataclass(frozen=True)
+class SeriesCoverage:
+    """Coverage diagnostics for one exact provider series."""
+
+    requested_id: str
+    provider_symbol: str
+    display_name: str
+    provider: str
+    listing_id: str | None
+    series_type: str
+    currency: str | None
+    adjustment_basis: str
+    requested_start_date: str
+    requested_end_date: str
+    available_start_date: str | None
+    available_end_date: str | None
+    effective_start_date: str | None
+    effective_end_date: str | None
+    observation_count: int
+    boundary_tolerance_days: int
+    internal_gap_limit_days: int
+
+
+@dataclass(frozen=True)
+class CoverageReport:
+    """Portfolio-level effective coverage report."""
+
+    effective_start_date: str
+    effective_end_date: str
+    series: list[SeriesCoverage]
+
+
+@dataclass(frozen=True)
+class ReadinessRecord:
+    """Readiness status for one required market-data series."""
+
+    instrument_id: str
+    display_name: str
+    provider: str | None
+    provider_symbol: str | None
+    listing_id: str | None
+    cache_status: str
+    cache_freshness: str
+    requested_start_date: str
+    requested_end_date: str
+    available_start_date: str | None
+    available_end_date: str | None
+    effective_start_date: str | None
+    effective_end_date: str | None
+    earliest_observation: str | None
+    latest_observation: str | None
+    observation_count: int
+    currency: str | None
+    series_type: str | None
+    adjustment_basis: str
+    readiness_status: str
+    validation_message: str
+    retryable: bool
+    recovery_action: str | None
+
+
+@dataclass(frozen=True)
+class ReadinessResult:
+    """Readiness summary for a portfolio data request."""
+
+    ready: bool
+    status: str
+    requested_start_date: str
+    requested_end_date: str
+    effective_start_date: str | None
+    effective_end_date: str | None
+    limiting_instrument_id: str | None
+    records: list[ReadinessRecord]
+    warnings: list[str]
 
 
 @dataclass(frozen=True)
@@ -162,6 +265,374 @@ def prepare_simulation(request: BacktestRequest) -> SimulationContext:
     )
 
 
+def check_data_readiness(request: object) -> ReadinessResult:
+    """Return portfolio market-data readiness without running analytics."""
+    if not isinstance(request, BacktestRequest):
+        raise TypeError("Readiness requests must extend BacktestRequest.")
+    identifiers = _resolve_readiness_identifiers(request)
+    cache_root = resolve_cache_root()
+    raw_path, processed_path = _cache_paths(
+        identifiers.provider_symbols,
+        start=request.start_date,
+        end=request.end_date,
+        cache_root=cache_root,
+    )
+    warnings: list[str] = []
+    fetch_policy = str(getattr(request, "fetch_policy", "check_only"))
+
+    try:
+        processed_cache = _try_load_cached_prices(
+            processed_path,
+            identifiers.provider_symbols,
+            request,
+            description="processed",
+            warnings=warnings,
+        )
+        if processed_cache is not None and _cache_is_usable_for_mode(
+            processed_cache.metadata,
+            request,
+            warnings=warnings,
+            description="processed",
+        ):
+            return _readiness_from_coverage(
+                request,
+                identifiers,
+                processed_cache.coverage,
+                status="ready_cached",
+                cache_status="processed_cache_hit",
+                cache_freshness=_cache_freshness_label(
+                    processed_cache.metadata,
+                    request,
+                ),
+                warnings=warnings,
+                retrieved_at=processed_cache.metadata.retrieved_at,
+                ready=True,
+            )
+
+        raw_cache = _try_load_cached_prices(
+            raw_path,
+            identifiers.provider_symbols,
+            request,
+            description="raw",
+            warnings=warnings,
+        )
+        if raw_cache is not None and _cache_is_usable_for_mode(
+            raw_cache.metadata,
+            request,
+            warnings=warnings,
+            description="raw",
+        ):
+            return _readiness_from_coverage(
+                request,
+                identifiers,
+                raw_cache.coverage,
+                status="ready_cached",
+                cache_status="raw_cache_hit",
+                cache_freshness=_cache_freshness_label(raw_cache.metadata, request),
+                warnings=warnings,
+                retrieved_at=raw_cache.metadata.retrieved_at,
+                ready=True,
+            )
+    except CacheCorruptError as exc:
+        return _readiness_from_error(
+            request,
+            identifiers,
+            exc,
+            readiness_status="cache_rejected",
+            cache_status="cache_rejected",
+            warnings=warnings,
+        )
+
+    if request.data_mode == "cache_only":
+        return _readiness_without_cache(
+            request,
+            identifiers,
+            status="cache_only_miss",
+            cache_status="cache_miss",
+            message="No verified saved market data covers this request.",
+            recovery_action="Use automatic real market data or change the date range.",
+            warnings=warnings,
+        )
+
+    if fetch_policy == "check_only":
+        return _readiness_without_cache(
+            request,
+            identifiers,
+            status="fetch_required",
+            cache_status="cache_miss_or_stale",
+            message="Real market data must be fetched before simulation.",
+            recovery_action="Fetch real market data.",
+            warnings=warnings,
+        )
+
+    try:
+        context = _load_live_or_cached_prices(request, identifiers)
+    except CacheCorruptError as exc:
+        return _readiness_from_error(
+            request,
+            identifiers,
+            exc,
+            readiness_status="cache_rejected",
+            cache_status="cache_rejected",
+            warnings=warnings,
+        )
+    except HistoricalCoverageError as exc:
+        return _readiness_from_error(
+            request,
+            identifiers,
+            exc,
+            readiness_status="insufficient_coverage",
+            cache_status="not_ready",
+            warnings=warnings,
+        )
+    except ProviderDataUnusableError as exc:
+        return _readiness_from_error(
+            request,
+            identifiers,
+            exc,
+            readiness_status="invalid_series",
+            cache_status="not_ready",
+            warnings=warnings,
+        )
+    except ExternalDataError as exc:
+        return _readiness_from_error(
+            request,
+            identifiers,
+            exc,
+            readiness_status="provider_unavailable",
+            cache_status="not_ready",
+            warnings=warnings,
+        )
+
+    return _readiness_from_coverage(
+        request,
+        identifiers,
+        context.coverage,
+        status="ready_cached" if context.data_source.cache_hit else "ready_fetched",
+        cache_status="cache_hit" if context.data_source.cache_hit else "provider_fetch",
+        cache_freshness="fresh" if not context.data_source.cache_hit else "valid",
+        warnings=[*warnings, *context.data_source.warnings],
+        retrieved_at=context.data_source.retrieved_at,
+        ready=True,
+    )
+
+
+def _readiness_from_coverage(
+    request: BacktestRequest,
+    identifiers: ResolvedIdentifiers,
+    coverage: CoverageReport,
+    *,
+    status: str,
+    cache_status: str,
+    cache_freshness: str,
+    warnings: list[str],
+    retrieved_at: str | None,
+    ready: bool,
+) -> ReadinessResult:
+    records = [
+        ReadinessRecord(
+            instrument_id=series.requested_id,
+            display_name=series.display_name,
+            provider=series.provider,
+            provider_symbol=series.provider_symbol,
+            listing_id=series.listing_id,
+            cache_status=cache_status,
+            cache_freshness=cache_freshness,
+            requested_start_date=series.requested_start_date,
+            requested_end_date=series.requested_end_date,
+            available_start_date=series.available_start_date,
+            available_end_date=series.available_end_date,
+            effective_start_date=series.effective_start_date,
+            effective_end_date=series.effective_end_date,
+            earliest_observation=series.available_start_date,
+            latest_observation=series.available_end_date,
+            observation_count=series.observation_count,
+            currency=series.currency,
+            series_type=series.series_type,
+            adjustment_basis=series.adjustment_basis,
+            readiness_status=status,
+            validation_message=_readiness_success_message(status, retrieved_at),
+            retryable=False,
+            recovery_action=None,
+        )
+        for series in coverage.series
+    ]
+    _ = identifiers
+    return ReadinessResult(
+        ready=ready,
+        status="ready" if ready else status,
+        requested_start_date=str(request.start_date),
+        requested_end_date=str(request.end_date),
+        effective_start_date=coverage.effective_start_date,
+        effective_end_date=coverage.effective_end_date,
+        limiting_instrument_id=None,
+        records=records,
+        warnings=warnings,
+    )
+
+
+def _readiness_without_cache(
+    request: BacktestRequest,
+    identifiers: ResolvedIdentifiers,
+    *,
+    status: str,
+    cache_status: str,
+    message: str,
+    recovery_action: str,
+    warnings: list[str],
+) -> ReadinessResult:
+    records = [
+        _empty_readiness_record(
+            request,
+            provider_symbol,
+            identifiers,
+            readiness_status=status,
+            cache_status=cache_status,
+            validation_message=message,
+            retryable=request.data_mode != "cache_only",
+            recovery_action=recovery_action,
+        )
+        for provider_symbol in identifiers.provider_symbols
+    ]
+    return ReadinessResult(
+        ready=False,
+        status=status,
+        requested_start_date=str(request.start_date),
+        requested_end_date=str(request.end_date),
+        effective_start_date=None,
+        effective_end_date=None,
+        limiting_instrument_id=records[0].instrument_id if records else None,
+        records=records,
+        warnings=warnings,
+    )
+
+
+def _readiness_from_error(
+    request: BacktestRequest,
+    identifiers: ResolvedIdentifiers,
+    exc: Exception,
+    *,
+    readiness_status: str,
+    cache_status: str,
+    warnings: list[str],
+) -> ReadinessResult:
+    instrument_id = (
+        exc.instrument_id
+        if isinstance(exc, HistoricalCoverageError) and exc.instrument_id is not None
+        else identifiers.requested_ids[0]
+    )
+    records = [
+        _empty_readiness_record(
+            request,
+            provider_symbol,
+            identifiers,
+            readiness_status=(
+                readiness_status
+                if _result_id_for_provider_symbol(provider_symbol, identifiers)
+                == instrument_id
+                else "fetch_required"
+            ),
+            cache_status=cache_status,
+            validation_message=str(exc),
+            retryable=getattr(exc, "retryable", False),
+            recovery_action=getattr(exc, "recovery_action", None),
+            exc=exc if isinstance(exc, HistoricalCoverageError) else None,
+        )
+        for provider_symbol in identifiers.provider_symbols
+    ]
+    return ReadinessResult(
+        ready=False,
+        status=readiness_status,
+        requested_start_date=str(request.start_date),
+        requested_end_date=str(request.end_date),
+        effective_start_date=getattr(exc, "effective_start_date", None),
+        effective_end_date=getattr(exc, "effective_end_date", None),
+        limiting_instrument_id=instrument_id,
+        records=records,
+        warnings=warnings,
+    )
+
+
+def _empty_readiness_record(
+    request: BacktestRequest,
+    provider_symbol: str,
+    identifiers: ResolvedIdentifiers,
+    *,
+    readiness_status: str,
+    cache_status: str,
+    validation_message: str,
+    retryable: bool,
+    recovery_action: str | None,
+    exc: HistoricalCoverageError | None = None,
+) -> ReadinessRecord:
+    identity = _cache_identity_for_symbol(provider_symbol, identifiers)
+    result_id = _result_id_for_provider_symbol(provider_symbol, identifiers)
+    return ReadinessRecord(
+        instrument_id=result_id,
+        display_name=_display_name_for_identity(identity, result_id),
+        provider=identity.provider,
+        provider_symbol=provider_symbol,
+        listing_id=identity.listing_id,
+        cache_status=cache_status,
+        cache_freshness="unknown",
+        requested_start_date=str(request.start_date),
+        requested_end_date=str(request.end_date),
+        available_start_date=getattr(exc, "available_start_date", None),
+        available_end_date=getattr(exc, "available_end_date", None),
+        effective_start_date=getattr(exc, "effective_start_date", None),
+        effective_end_date=getattr(exc, "effective_end_date", None),
+        earliest_observation=getattr(exc, "available_start_date", None),
+        latest_observation=getattr(exc, "available_end_date", None),
+        observation_count=0,
+        currency=identity.currency,
+        series_type=identity.series_type,
+        adjustment_basis=ADJUSTMENT_BASIS,
+        readiness_status=readiness_status,
+        validation_message=validation_message,
+        retryable=retryable,
+        recovery_action=recovery_action,
+    )
+
+
+def _readiness_success_message(status: str, retrieved_at: str | None) -> str:
+    if status == "ready_cached":
+        return f"Ready - verified saved data retrieved at {retrieved_at}."
+    if status == "ready_fetched":
+        return f"Ready - fetched from provider at {retrieved_at}."
+    return "Ready."
+
+
+def _cache_freshness_label(metadata: CacheMetadata, request: BacktestRequest) -> str:
+    if request.data_mode == "cache_only":
+        return "accepted_without_age_check"
+    if _is_historical_closed_range(request.end_date):
+        return "historical_closed_range"
+    return "fresh" if _is_within_recent_cache_ttl(metadata.retrieved_at) else "stale"
+
+
+def _result_id_for_provider_symbol(
+    provider_symbol: str,
+    identifiers: ResolvedIdentifiers,
+) -> str:
+    return identifiers.provider_to_result.get(provider_symbol, provider_symbol)
+
+
+def _resolve_readiness_identifiers(request: BacktestRequest) -> ResolvedIdentifiers:
+    identifiers = resolve_request_identifiers(request)
+    defensive_instrument_id = getattr(request, "defensive_instrument_id", None)
+    if defensive_instrument_id in {None, "None"}:
+        return identifiers
+    if identifiers.mode == "legacy":
+        raise InvalidAuxiliaryInstrumentError(
+            "defensive_instrument_id cannot be used with legacy symbols."
+        )
+    if defensive_instrument_id not in identifiers.requested_ids:
+        raise InvalidAuxiliaryInstrumentError(
+            "Defensive instrument must be part of the selected portfolio."
+        )
+    return identifiers
+
+
 def _load_live_or_cached_prices(
     request: BacktestRequest,
     identifiers: ResolvedIdentifiers,
@@ -192,8 +663,9 @@ def _load_live_or_cached_prices(
         return _price_context_from_cache(
             request,
             identifiers,
-            processed_cache.prices,
+            _trim_to_effective_range(processed_cache.prices, processed_cache.coverage),
             processed_cache.metadata,
+            processed_cache.coverage,
             warnings,
         )
 
@@ -210,7 +682,11 @@ def _load_live_or_cached_prices(
         warnings=warnings,
         description="raw",
     ):
-        processed_prices = align_price_frame(raw_cache.prices)
+        effective_raw_prices = _trim_to_effective_range(
+            raw_cache.prices,
+            raw_cache.coverage,
+        )
+        processed_prices = align_price_frame(effective_raw_prices)
         processed_prices = _require_symbols(processed_prices, symbols)
         processed_metadata = _cache_metadata_for_prices(
             processed_prices,
@@ -221,7 +697,7 @@ def _load_live_or_cached_prices(
             retrieved_at=raw_cache.metadata.retrieved_at,
             price_series_semantics=PROCESSED_PRICE_SERIES_SEMANTICS,
             alignment_policy=ALIGNMENT_POLICY,
-            source_prices=raw_cache.prices,
+            source_prices=effective_raw_prices,
         )
         _try_save_cache(
             processed_prices,
@@ -234,6 +710,7 @@ def _load_live_or_cached_prices(
             identifiers,
             processed_prices,
             processed_metadata,
+            raw_cache.coverage,
             warnings,
         )
 
@@ -245,7 +722,7 @@ def _load_live_or_cached_prices(
 
     retrieved_at = _utc_now()
     try:
-        downloaded_prices = download_price_history(
+        downloaded_prices = _download_price_history_with_retries(
             symbols,
             start=request.start_date,
             end=_provider_end_date(request.end_date),
@@ -257,13 +734,14 @@ def _load_live_or_cached_prices(
             end=request.end_date,
         )
         downloaded_prices = _require_symbols(downloaded_prices, symbols)
-        _validate_requested_coverage(
+        coverage = _validate_requested_coverage(
             downloaded_prices,
             symbols=symbols,
             identifiers=identifiers,
             start=request.start_date,
             end=request.end_date,
         )
+        downloaded_prices = _trim_to_effective_range(downloaded_prices, coverage)
         processed_prices = align_price_frame(downloaded_prices)
         processed_prices = _require_symbols(processed_prices, symbols)
     except DataValidationError as exc:
@@ -272,7 +750,11 @@ def _load_live_or_cached_prices(
             "requested symbols. Retry real market data later or use saved market "
             "data only if a verified cache exists."
         ) from exc
+    except ProviderDataUnusableError:
+        raise
     except HistoricalCoverageError:
+        raise
+    except ExternalDataError:
         raise
     except Exception as exc:
         raise ExternalDataError(
@@ -317,9 +799,11 @@ def _load_live_or_cached_prices(
             end=request.end_date,
             retrieved_at=retrieved_at,
             cache_metadata=processed_metadata,
+            coverage=coverage,
             warnings=warnings,
             identifiers=identifiers,
         ),
+        coverage=coverage,
     )
 
 
@@ -328,6 +812,7 @@ def _price_context_from_cache(
     identifiers: ResolvedIdentifiers,
     prices: pd.DataFrame,
     cache_metadata: CacheMetadata,
+    coverage: CoverageReport,
     warnings: list[str],
 ) -> PriceDataContext:
     result_prices = _rename_provider_columns(prices, identifiers)
@@ -344,9 +829,11 @@ def _price_context_from_cache(
             end=request.end_date,
             retrieved_at=cache_metadata.retrieved_at,
             cache_metadata=cache_metadata,
+            coverage=coverage,
             warnings=warnings,
             identifiers=identifiers,
         ),
+        coverage=coverage,
     )
 
 
@@ -372,15 +859,54 @@ def _try_load_cached_prices(
         )
         prices = _require_symbols(load_price_frame(path), symbols)
         _validate_cache_frame_matches_metadata(prices, metadata)
-        _validate_cached_coverage(metadata, request)
-        return CachedPriceFrame(prices=prices, metadata=metadata)
+        identifiers = resolve_request_identifiers(request)
+        coverage = (
+            _coverage_from_metadata(
+                metadata,
+                symbols=symbols,
+                identifiers=identifiers,
+                start=request.start_date,
+                end=request.end_date,
+            )
+            if metadata.price_series_semantics == PROCESSED_PRICE_SERIES_SEMANTICS
+            else _analyze_coverage(
+                prices,
+                symbols=symbols,
+                identifiers=identifiers,
+                start=request.start_date,
+                end=request.end_date,
+            )
+        )
+        logger.info(
+            "market_data_cache_hit",
+            extra={
+                "cache_kind": description,
+                "symbols": ",".join(symbols),
+                "effective_start": coverage.effective_start_date,
+                "effective_end": coverage.effective_end_date,
+            },
+        )
+        return CachedPriceFrame(prices=prices, metadata=metadata, coverage=coverage)
     except Exception as exc:
         message = (
             f"Saved {description} market data could not be read for the requested "
             "symbols and date range."
         )
+        if (
+            isinstance(exc, CacheMetadataMismatchError)
+            and request.data_mode == "cache_only"
+        ):
+            raise
         if request.data_mode == "cache_only":
             raise CacheCorruptError(message) from exc
+        logger.info(
+            "market_data_cache_rejected",
+            extra={
+                "cache_kind": description,
+                "symbols": ",".join(symbols),
+                "reason": exc.__class__.__name__,
+            },
+        )
         warnings.append(f"{message} The provider was contacted instead.")
         return None
 
@@ -416,6 +942,123 @@ def _try_save_cache(
         save_price_frame_with_metadata(prices, path, metadata)
     except Exception:
         warnings.append("Market data was loaded but could not be written to cache.")
+
+
+def _download_price_history_with_retries(
+    symbols: list[str],
+    *,
+    start: object,
+    end: object,
+    interval: str,
+) -> pd.DataFrame:
+    last_error: Exception | None = None
+    for attempt in range(1, PROVIDER_MAX_ATTEMPTS + 1):
+        try:
+            logger.info(
+                "market_data_provider_request",
+                extra={
+                    "provider": DATA_PROVIDER,
+                    "symbols": ",".join(symbols),
+                    "start": str(start),
+                    "end": str(end),
+                    "attempt": attempt,
+                },
+            )
+            return download_price_history(
+                symbols,
+                start=start,
+                end=end,
+                interval=interval,
+            )
+        except DataValidationError:
+            raise
+        except Exception as exc:
+            last_error = exc
+            category = _provider_error_category(exc)
+            if (
+                not _provider_error_is_retryable(category)
+                or attempt == PROVIDER_MAX_ATTEMPTS
+            ):
+                logger.info(
+                    "market_data_provider_failure",
+                    extra={
+                        "provider": DATA_PROVIDER,
+                        "symbols": ",".join(symbols),
+                        "start": str(start),
+                        "end": str(end),
+                        "category": category,
+                        "attempts": attempt,
+                    },
+                )
+                _raise_provider_error(category, exc)
+            logger.info(
+                "market_data_provider_retry",
+                extra={
+                    "provider": DATA_PROVIDER,
+                    "symbols": ",".join(symbols),
+                    "category": category,
+                    "attempt": attempt,
+                },
+            )
+            time.sleep(PROVIDER_BACKOFF_SECONDS * attempt)
+    if last_error is None:
+        raise ExternalDataError(
+            "Live market data could not be loaded from yfinance.",
+            retryable=True,
+            recovery_action="Retry real market data later.",
+        )
+    _raise_provider_error(_provider_error_category(last_error), last_error)
+    raise AssertionError("Provider error helper must raise.")
+
+
+def _provider_error_category(exc: Exception) -> str:
+    message = str(exc).lower()
+    if isinstance(exc, TimeoutError) or "timeout" in message or "timed out" in message:
+        return "timeout"
+    if "rate limit" in message or "too many requests" in message or "429" in message:
+        return "rate_limit"
+    if isinstance(exc, (ConnectionError, OSError)):
+        return "connection"
+    if "invalid symbol" in message or "delisted" in message or "not found" in message:
+        return "invalid_symbol"
+    return "temporary"
+
+
+def _provider_error_is_retryable(category: str) -> bool:
+    return category in {"timeout", "connection", "rate_limit", "temporary"}
+
+
+def _raise_provider_error(category: str, exc: Exception) -> None:
+    message = (
+        "Live market data could not be loaded from yfinance. Retry real market "
+        "data later or use saved market data only if a verified cache exists."
+    )
+    recovery_action = "Retry real market data later."
+    if category == "timeout":
+        raise ProviderTimeoutError(
+            "The market-data provider timed out while loading real observations.",
+            retryable=True,
+            recovery_action=recovery_action,
+        ) from exc
+    if category == "rate_limit":
+        raise ProviderRateLimitError(
+            "The market-data provider is rate limiting requests.",
+            retryable=True,
+            recovery_action=recovery_action,
+        ) from exc
+    if category == "invalid_symbol":
+        raise InvalidExactSeriesError(
+            "The configured exact provider symbol could not be loaded.",
+            retryable=False,
+            recovery_action=(
+                "Remove the instrument until catalog metadata is corrected."
+            ),
+        ) from exc
+    raise ProviderTemporaryFailureError(
+        message,
+        retryable=True,
+        recovery_action=recovery_action,
+    ) from exc
 
 
 def _cache_metadata_for_prices(
@@ -458,24 +1101,32 @@ def _validate_cache_metadata(
     end: object,
 ) -> None:
     if metadata.provider != DATA_PROVIDER:
-        raise ValueError("Cache provider does not match this request.")
+        raise CacheMetadataMismatchError("Cache provider does not match this request.")
     if metadata.interval != DATA_INTERVAL:
-        raise ValueError("Cache interval does not match this request.")
+        raise CacheMetadataMismatchError("Cache interval does not match this request.")
     if metadata.requested_symbols != _normalized_cache_symbols(symbols):
-        raise ValueError("Cache symbols do not match this request.")
+        raise CacheMetadataMismatchError("Cache symbols do not match this request.")
     if metadata.requested_start_date != str(start):
-        raise ValueError("Cache start date does not match this request.")
+        raise CacheMetadataMismatchError(
+            "Cache start date does not match this request."
+        )
     if metadata.requested_end_date != str(end):
-        raise ValueError("Cache end date does not match this request.")
+        raise CacheMetadataMismatchError("Cache end date does not match this request.")
     if metadata.price_series_semantics not in {
         RAW_PRICE_SERIES_SEMANTICS,
         PROCESSED_PRICE_SERIES_SEMANTICS,
     }:
-        raise ValueError("Cache price-series semantics are unsupported.")
+        raise CacheMetadataMismatchError(
+            "Cache price-series semantics are unsupported."
+        )
     if metadata.adjustment_basis != ADJUSTMENT_BASIS:
-        raise ValueError("Cache adjustment basis does not match this policy.")
+        raise CacheMetadataMismatchError(
+            "Cache adjustment basis does not match this policy."
+        )
     if metadata.validation_policy != VALIDATION_POLICY:
-        raise ValueError("Cache validation policy does not match this application.")
+        raise CacheMetadataMismatchError(
+            "Cache validation policy does not match this application."
+        )
     _parse_utc_timestamp(metadata.retrieved_at)
     if metadata.actual_start_date is None or metadata.actual_end_date is None:
         raise ValueError("Cache metadata is missing actual date boundaries.")
@@ -487,9 +1138,13 @@ def _validate_cache_frame_matches_metadata(
     metadata: CacheMetadata,
 ) -> None:
     if _frame_boundary(prices, "start") != metadata.actual_start_date:
-        raise ValueError("Cache actual start date does not match the CSV.")
+        raise CacheMetadataMismatchError(
+            "Cache actual start date does not match the CSV."
+        )
     if _frame_boundary(prices, "end") != metadata.actual_end_date:
-        raise ValueError("Cache actual end date does not match the CSV.")
+        raise CacheMetadataMismatchError(
+            "Cache actual end date does not match the CSV."
+        )
 
 
 def _cache_series_metadata(
@@ -504,6 +1159,7 @@ def _cache_series_metadata(
             prices,
             symbol,
         )
+        observation_count = int(prices[symbol].dropna().shape[0])
         rows.append(
             CacheSeriesMetadata(
                 requested_symbol=symbol,
@@ -515,6 +1171,7 @@ def _cache_series_metadata(
                 series_type=identity.series_type,
                 actual_start_date=first_observation,
                 actual_end_date=last_observation,
+                observation_count=observation_count,
             )
         )
     return rows
@@ -528,40 +1185,42 @@ def _validate_cache_series_metadata(
 ) -> None:
     by_symbol = {row.provider_symbol: row for row in metadata.series}
     if set(by_symbol) != set(symbols):
-        raise ValueError("Cache series metadata does not match requested symbols.")
+        raise CacheMetadataMismatchError(
+            "Cache series metadata does not match requested symbols."
+        )
     for symbol in symbols:
         expected = _cache_identity_for_symbol(symbol, identifiers)
         row = by_symbol[symbol]
         if row.requested_symbol != symbol:
-            raise ValueError("Cache requested-symbol metadata does not match.")
+            raise CacheMetadataMismatchError(
+                "Cache requested-symbol metadata does not match."
+            )
         if row.provider != DATA_PROVIDER:
-            raise ValueError("Cache provider metadata does not match.")
+            raise CacheMetadataMismatchError("Cache provider metadata does not match.")
         if row.instrument_id != expected.instrument_id:
-            raise ValueError("Cache instrument identity does not match.")
+            raise CacheMetadataMismatchError(
+                "Cache instrument identity does not match."
+            )
         if row.listing_id != expected.listing_id:
-            raise ValueError("Cache listing identity does not match.")
+            raise CacheMetadataMismatchError("Cache listing identity does not match.")
         if row.currency != expected.currency:
-            raise ValueError("Cache currency metadata does not match.")
+            raise CacheMetadataMismatchError("Cache currency metadata does not match.")
         if row.series_type != expected.series_type:
-            raise ValueError("Cache series type metadata does not match.")
+            raise CacheMetadataMismatchError(
+                "Cache series type metadata does not match."
+            )
         if row.series_type != "exact_market_price":
-            raise ValueError("Cache series is not exact market-price history.")
+            raise CacheMetadataMismatchError(
+                "Cache series is not exact market-price history."
+            )
         if row.instrument_id is None or row.listing_id is None or row.currency is None:
-            raise ValueError("Cache metadata cannot prove exact instrument identity.")
-
-
-def _validate_cached_coverage(
-    metadata: CacheMetadata,
-    request: BacktestRequest,
-) -> None:
-    for row in metadata.series:
-        _raise_if_bounds_do_not_cover(
-            label=row.instrument_id or row.provider_symbol,
-            first_observation=row.actual_start_date,
-            last_observation=row.actual_end_date,
-            start=request.start_date,
-            end=request.end_date,
-        )
+            raise CacheMetadataMismatchError(
+                "Cache metadata cannot prove exact instrument identity."
+            )
+        if row.observation_count < MIN_EFFECTIVE_OBSERVATIONS:
+            raise CacheMetadataMismatchError(
+                "Cache metadata does not contain enough real observations."
+            )
 
 
 @dataclass(frozen=True)
@@ -611,46 +1270,308 @@ def _validate_requested_coverage(
     identifiers: ResolvedIdentifiers,
     start: object,
     end: object,
-) -> None:
+) -> CoverageReport:
+    return _analyze_coverage(
+        prices,
+        symbols=symbols,
+        identifiers=identifiers,
+        start=start,
+        end=end,
+    )
+
+
+def _analyze_coverage(
+    prices: pd.DataFrame,
+    *,
+    symbols: list[str],
+    identifiers: ResolvedIdentifiers,
+    start: object,
+    end: object,
+) -> CoverageReport:
+    requested_start = pd.Timestamp(str(start))
+    requested_end = pd.Timestamp(str(end))
+    series_reports: list[SeriesCoverage] = []
+
     for symbol in symbols:
         identity = _cache_identity_for_symbol(symbol, identifiers)
         label = identity.instrument_id or symbol
-        first_observation, last_observation = _symbol_observation_boundaries(
-            prices,
-            symbol,
+        observed = _symbol_observation_dates(prices, symbol)
+        boundary_tolerance = _boundary_tolerance(identity)
+        internal_gap_limit = _internal_gap_limit(identity)
+        first_observation = _date_or_none(
+            observed.min() if not observed.empty else None
         )
-        _raise_if_bounds_do_not_cover(
+        last_observation = _date_or_none(observed.max() if not observed.empty else None)
+        if observed.empty:
+            raise HistoricalCoverageError(
+                f"Historical coverage unavailable for {label}. No valid real "
+                "observations were returned for the requested range.",
+                instrument_id=label,
+                requested_start_date=f"{requested_start:%Y-%m-%d}",
+                requested_end_date=f"{requested_end:%Y-%m-%d}",
+                retryable=False,
+                recovery_action="Change the date range or remove the instrument.",
+            )
+
+        effective_observations = observed[
+            (observed >= requested_start) & (observed <= requested_end)
+        ]
+        if effective_observations.empty:
+            raise HistoricalCoverageError(
+                f"Historical coverage unavailable for {label}. No real observations "
+                "overlap the requested range.",
+                instrument_id=label,
+                requested_start_date=f"{requested_start:%Y-%m-%d}",
+                requested_end_date=f"{requested_end:%Y-%m-%d}",
+                available_start_date=first_observation,
+                available_end_date=last_observation,
+                retryable=False,
+                recovery_action="Change the date range or remove the instrument.",
+            )
+
+        first_effective = pd.Timestamp(effective_observations.min())
+        last_effective = pd.Timestamp(effective_observations.max())
+        _raise_if_boundary_gap_is_material(
             label=label,
-            first_observation=first_observation,
-            last_observation=last_observation,
-            start=start,
-            end=end,
+            requested_start=requested_start,
+            requested_end=requested_end,
+            first_effective=first_effective,
+            last_effective=last_effective,
+            available_start_date=first_observation,
+            available_end_date=last_observation,
+            boundary_tolerance=boundary_tolerance,
+        )
+        _raise_if_internal_gap_is_suspicious(
+            label=label,
+            observed=effective_observations,
+            gap_limit=internal_gap_limit,
+            start=requested_start,
+            end=requested_end,
+            available_start_date=first_observation,
+            available_end_date=last_observation,
+        )
+        if len(effective_observations) < MIN_EFFECTIVE_OBSERVATIONS:
+            raise InsufficientObservationsError(
+                f"Historical coverage for {label} has too few real observations "
+                "for this analysis.",
+                instrument_id=label,
+                requested_start_date=f"{requested_start:%Y-%m-%d}",
+                requested_end_date=f"{requested_end:%Y-%m-%d}",
+                available_start_date=first_observation,
+                available_end_date=last_observation,
+                effective_start_date=f"{first_effective:%Y-%m-%d}",
+                effective_end_date=f"{last_effective:%Y-%m-%d}",
+                retryable=False,
+                recovery_action="Choose a longer date range or remove the instrument.",
+            )
+
+        series_reports.append(
+            SeriesCoverage(
+                requested_id=label,
+                provider_symbol=symbol,
+                display_name=_display_name_for_identity(identity, symbol),
+                provider=identity.provider,
+                listing_id=identity.listing_id,
+                series_type=identity.series_type,
+                currency=identity.currency,
+                adjustment_basis=ADJUSTMENT_BASIS,
+                requested_start_date=f"{requested_start:%Y-%m-%d}",
+                requested_end_date=f"{requested_end:%Y-%m-%d}",
+                available_start_date=first_observation,
+                available_end_date=last_observation,
+                effective_start_date=f"{first_effective:%Y-%m-%d}",
+                effective_end_date=f"{last_effective:%Y-%m-%d}",
+                observation_count=len(effective_observations),
+                boundary_tolerance_days=boundary_tolerance.days,
+                internal_gap_limit_days=internal_gap_limit.days,
+            )
         )
 
+    effective_start = max(
+        _required_timestamp(report.effective_start_date) for report in series_reports
+    )
+    effective_end = min(
+        _required_timestamp(report.effective_end_date) for report in series_reports
+    )
+    if effective_start > effective_end:
+        raise NoCommonEffectiveRangeError(
+            "Selected instruments do not have a common effective historical range.",
+            requested_start_date=f"{requested_start:%Y-%m-%d}",
+            requested_end_date=f"{requested_end:%Y-%m-%d}",
+            effective_start_date=f"{effective_start:%Y-%m-%d}",
+            effective_end_date=f"{effective_end:%Y-%m-%d}",
+            retryable=False,
+            recovery_action="Change the date range or remove a limiting instrument.",
+        )
 
-def _raise_if_bounds_do_not_cover(
+    return CoverageReport(
+        effective_start_date=f"{effective_start:%Y-%m-%d}",
+        effective_end_date=f"{effective_end:%Y-%m-%d}",
+        series=series_reports,
+    )
+
+
+def _coverage_from_metadata(
+    metadata: CacheMetadata,
     *,
-    label: str,
-    first_observation: str | None,
-    last_observation: str | None,
+    symbols: list[str],
+    identifiers: ResolvedIdentifiers,
     start: object,
     end: object,
-) -> None:
-    if first_observation is None or last_observation is None:
-        raise HistoricalCoverageError(
-            f"Historical coverage unavailable for {label}. No valid real "
-            "observations were returned for the requested range."
-        )
+) -> CoverageReport:
     requested_start = pd.Timestamp(str(start))
     requested_end = pd.Timestamp(str(end))
-    first = pd.Timestamp(first_observation)
-    last = pd.Timestamp(last_observation)
-    if first > requested_start or last < requested_end:
-        raise HistoricalCoverageError(
-            f"Historical coverage unavailable for {label}. First valid "
-            f"observation: {first_observation}; last valid observation: "
-            f"{last_observation}; requested range: {requested_start:%Y-%m-%d} "
-            f"to {requested_end:%Y-%m-%d}."
+    rows_by_symbol = {row.provider_symbol: row for row in metadata.series}
+    reports: list[SeriesCoverage] = []
+    for symbol in symbols:
+        row = rows_by_symbol[symbol]
+        identity = _cache_identity_for_symbol(symbol, identifiers)
+        label = identity.instrument_id or symbol
+        if row.actual_start_date is None or row.actual_end_date is None:
+            raise CacheMetadataMismatchError(
+                "Cache metadata is missing real-observation boundaries."
+            )
+        if row.observation_count < MIN_EFFECTIVE_OBSERVATIONS:
+            raise InsufficientObservationsError(
+                f"Historical coverage for {label} has too few real observations.",
+                instrument_id=label,
+                requested_start_date=f"{requested_start:%Y-%m-%d}",
+                requested_end_date=f"{requested_end:%Y-%m-%d}",
+                available_start_date=row.actual_start_date,
+                available_end_date=row.actual_end_date,
+                retryable=False,
+                recovery_action="Choose a longer date range or remove the instrument.",
+            )
+        first_effective = pd.Timestamp(row.actual_start_date)
+        last_effective = pd.Timestamp(row.actual_end_date)
+        boundary_tolerance = _boundary_tolerance(identity)
+        _raise_if_boundary_gap_is_material(
+            label=label,
+            requested_start=requested_start,
+            requested_end=requested_end,
+            first_effective=first_effective,
+            last_effective=last_effective,
+            available_start_date=row.actual_start_date,
+            available_end_date=row.actual_end_date,
+            boundary_tolerance=boundary_tolerance,
+        )
+        reports.append(
+            SeriesCoverage(
+                requested_id=label,
+                provider_symbol=symbol,
+                display_name=_display_name_for_identity(identity, symbol),
+                provider=identity.provider,
+                listing_id=identity.listing_id,
+                series_type=identity.series_type,
+                currency=identity.currency,
+                adjustment_basis=ADJUSTMENT_BASIS,
+                requested_start_date=f"{requested_start:%Y-%m-%d}",
+                requested_end_date=f"{requested_end:%Y-%m-%d}",
+                available_start_date=row.actual_start_date,
+                available_end_date=row.actual_end_date,
+                effective_start_date=row.actual_start_date,
+                effective_end_date=row.actual_end_date,
+                observation_count=row.observation_count,
+                boundary_tolerance_days=boundary_tolerance.days,
+                internal_gap_limit_days=_internal_gap_limit(identity).days,
+            )
+        )
+    effective_start = max(
+        _required_timestamp(report.effective_start_date) for report in reports
+    )
+    effective_end = min(
+        _required_timestamp(report.effective_end_date) for report in reports
+    )
+    if effective_start > effective_end:
+        raise NoCommonEffectiveRangeError(
+            "Selected instruments do not have a common effective historical range.",
+            requested_start_date=f"{requested_start:%Y-%m-%d}",
+            requested_end_date=f"{requested_end:%Y-%m-%d}",
+            effective_start_date=f"{effective_start:%Y-%m-%d}",
+            effective_end_date=f"{effective_end:%Y-%m-%d}",
+            retryable=False,
+            recovery_action="Change the date range or remove a limiting instrument.",
+        )
+    return CoverageReport(
+        effective_start_date=f"{effective_start:%Y-%m-%d}",
+        effective_end_date=f"{effective_end:%Y-%m-%d}",
+        series=reports,
+    )
+
+
+def _raise_if_boundary_gap_is_material(
+    *,
+    label: str,
+    requested_start: pd.Timestamp,
+    requested_end: pd.Timestamp,
+    first_effective: pd.Timestamp,
+    last_effective: pd.Timestamp,
+    available_start_date: str | None,
+    available_end_date: str | None,
+    boundary_tolerance: timedelta,
+) -> None:
+    start_gap = first_effective - requested_start
+    if start_gap > boundary_tolerance:
+        raise StartCoverageUnavailableError(
+            f"Historical coverage for {label} starts materially after the "
+            "requested start date.",
+            instrument_id=label,
+            requested_start_date=f"{requested_start:%Y-%m-%d}",
+            requested_end_date=f"{requested_end:%Y-%m-%d}",
+            available_start_date=available_start_date,
+            available_end_date=available_end_date,
+            effective_start_date=f"{first_effective:%Y-%m-%d}",
+            effective_end_date=f"{last_effective:%Y-%m-%d}",
+            retryable=False,
+            recovery_action="Choose a later start date or remove the instrument.",
+        )
+    end_gap = requested_end - last_effective
+    if end_gap > boundary_tolerance:
+        raise EndCoverageUnavailableError(
+            f"Historical coverage for {label} ends materially before the "
+            "requested end date.",
+            instrument_id=label,
+            requested_start_date=f"{requested_start:%Y-%m-%d}",
+            requested_end_date=f"{requested_end:%Y-%m-%d}",
+            available_start_date=available_start_date,
+            available_end_date=available_end_date,
+            effective_start_date=f"{first_effective:%Y-%m-%d}",
+            effective_end_date=f"{last_effective:%Y-%m-%d}",
+            retryable=False,
+            recovery_action="Choose an earlier end date or remove the instrument.",
+        )
+
+
+def _raise_if_internal_gap_is_suspicious(
+    *,
+    label: str,
+    observed: pd.DatetimeIndex,
+    gap_limit: timedelta,
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+    available_start_date: str | None,
+    available_end_date: str | None,
+) -> None:
+    if len(observed) < 2:
+        return
+    gaps = pd.Series(observed).diff().dropna()
+    if gaps.empty:
+        return
+    largest_gap = gaps.max()
+    if largest_gap > pd.Timedelta(gap_limit):
+        gap_index = int(gaps.idxmax())
+        previous_date = pd.Timestamp(observed[gap_index - 1]).strftime("%Y-%m-%d")
+        next_date = pd.Timestamp(observed[gap_index]).strftime("%Y-%m-%d")
+        raise InvalidExactSeriesError(
+            f"Historical data for {label} has a suspicious internal gap from "
+            f"{previous_date} to {next_date}.",
+            instrument_id=label,
+            requested_start_date=f"{start:%Y-%m-%d}",
+            requested_end_date=f"{end:%Y-%m-%d}",
+            available_start_date=available_start_date,
+            available_end_date=available_end_date,
+            retryable=True,
+            recovery_action="Retry the provider or choose saved data if verified.",
         )
 
 
@@ -667,6 +1588,76 @@ def _symbol_observation_boundaries(
         pd.Timestamp(observed.index[0]).strftime("%Y-%m-%d"),
         pd.Timestamp(observed.index[-1]).strftime("%Y-%m-%d"),
     )
+
+
+def _symbol_observation_dates(
+    prices: pd.DataFrame,
+    symbol: str,
+) -> pd.DatetimeIndex:
+    if symbol not in prices:
+        return pd.DatetimeIndex([], name="date")
+    observed = prices[symbol].dropna()
+    if observed.empty:
+        return pd.DatetimeIndex([], name="date")
+    index = pd.DatetimeIndex(observed.index).sort_values()
+    index.name = "date"
+    return index
+
+
+def _date_or_none(value: object | None) -> str | None:
+    if value is None:
+        return None
+    timestamp = pd.Timestamp(str(value))
+    return timestamp.strftime("%Y-%m-%d")
+
+
+def _required_timestamp(value: str | None) -> pd.Timestamp:
+    if value is None:
+        raise NoCommonEffectiveRangeError(
+            "A coverage record is missing an effective market-observation date.",
+            retryable=False,
+            recovery_action="Retry real market data or clear the affected cache entry.",
+        )
+    return pd.Timestamp(value)
+
+
+def _boundary_tolerance(identity: _CacheIdentity) -> timedelta:
+    if _is_crypto_identity(identity):
+        return CRYPTO_BOUNDARY_TOLERANCE
+    if identity.instrument_id is None:
+        return EXCHANGE_BOUNDARY_TOLERANCE
+    return EXCHANGE_BOUNDARY_TOLERANCE
+
+
+def _internal_gap_limit(identity: _CacheIdentity) -> timedelta:
+    if _is_crypto_identity(identity):
+        return CRYPTO_INTERNAL_GAP_LIMIT
+    if identity.instrument_id is None:
+        return EXCHANGE_INTERNAL_GAP_LIMIT
+    return EXCHANGE_INTERNAL_GAP_LIMIT
+
+
+def _is_crypto_identity(identity: _CacheIdentity) -> bool:
+    if identity.instrument_id is None:
+        return False
+    instrument = INSTRUMENT_BY_ID.get(identity.instrument_id)
+    if instrument is None:
+        raise UnsupportedCalendarMappingError(
+            f"Unsupported calendar mapping for {identity.instrument_id}.",
+            instrument_id=identity.instrument_id,
+            retryable=False,
+            recovery_action=(
+                "Remove the instrument until catalog metadata is corrected."
+            ),
+        )
+    return instrument.vehicle_type == "cryptoasset"
+
+
+def _display_name_for_identity(identity: _CacheIdentity, fallback: str) -> str:
+    if identity.instrument_id is None:
+        return fallback
+    instrument = INSTRUMENT_BY_ID.get(identity.instrument_id)
+    return fallback if instrument is None else instrument.short_name
 
 
 def _provider_end_date(end: object) -> str:
@@ -686,6 +1677,26 @@ def _trim_to_requested_range(
     ]
     if trimmed.empty:
         raise DataValidationError("Provider data did not contain requested dates.")
+    return trimmed
+
+
+def _trim_to_effective_range(
+    prices: pd.DataFrame,
+    coverage: CoverageReport,
+) -> pd.DataFrame:
+    effective_start = pd.Timestamp(coverage.effective_start_date)
+    effective_end = pd.Timestamp(coverage.effective_end_date)
+    trimmed = prices.loc[
+        (prices.index >= effective_start) & (prices.index <= effective_end)
+    ]
+    if trimmed.empty:
+        raise NoCommonEffectiveRangeError(
+            "No common effective market-observation range is available.",
+            effective_start_date=coverage.effective_start_date,
+            effective_end_date=coverage.effective_end_date,
+            retryable=False,
+            recovery_action="Change the date range or remove a limiting instrument.",
+        )
     return trimmed
 
 
@@ -822,8 +1833,7 @@ def _resolve_instrument_identifiers(
             mapping = resolve_instrument_for_simulation(instrument_id)
         except (KeyError, ValueError) as exc:
             raise InstrumentHistoryUnavailableError(
-                "Instrument cannot be simulated with exact history in v1.4: "
-                f"{instrument_id}"
+                f"Instrument cannot be simulated with exact history: {instrument_id}"
             ) from exc
         if mapping.provider_symbol not in provider_symbols:
             provider_symbols.append(mapping.provider_symbol)
@@ -908,6 +1918,7 @@ def _metadata(
     warnings: list[str],
     identifiers: ResolvedIdentifiers,
     cache_metadata: CacheMetadata,
+    coverage: CoverageReport,
     retrieved_at: str | None = None,
 ) -> DataSourceMetadata:
     return DataSourceMetadata(
@@ -931,6 +1942,8 @@ def _metadata(
         requested_end_date=str(end),
         actual_start_date=cache_metadata.actual_start_date,
         actual_end_date=cache_metadata.actual_end_date,
+        effective_start_date=coverage.effective_start_date,
+        effective_end_date=coverage.effective_end_date,
         price_series_semantics=cache_metadata.price_series_semantics,
         adjustment_basis=cache_metadata.adjustment_basis,
         validation_policy=cache_metadata.validation_policy,

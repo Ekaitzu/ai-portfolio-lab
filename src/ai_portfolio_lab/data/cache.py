@@ -32,6 +32,7 @@ class CacheSeriesMetadata:
     series_type: str
     actual_start_date: str | None
     actual_end_date: str | None
+    observation_count: int
 
 
 @dataclass(frozen=True)
@@ -234,6 +235,7 @@ def _parse_series_metadata(raw: object) -> CacheSeriesMetadata:
         series_type=_required_string(raw, "series_type"),
         actual_start_date=_optional_string(raw, "actual_start_date"),
         actual_end_date=_optional_string(raw, "actual_end_date"),
+        observation_count=_required_int(raw, "observation_count"),
     )
 
 

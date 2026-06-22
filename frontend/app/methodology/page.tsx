@@ -156,6 +156,11 @@ export default function MethodologyPage() {
               provider.
             </li>
             <li>
+              Requested calendar dates and effective market-observation dates
+              are shown separately, so weekend and holiday boundaries are not
+              confused with genuine missing history.
+            </li>
+            <li>
               Forward filling is used only as a portfolio-alignment operation
               after the first real observation; it is not represented as an
               actual market observation.

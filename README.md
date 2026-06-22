@@ -3,10 +3,11 @@
 AI Portfolio Lab is an educational portfolio laboratory for historical
 simulation, risk review, and strategy comparison.
 
-Version 1.4 adds a structured real-instrument catalog and instrument-ID
-analytics mode while preserving legacy symbol compatibility. It does not change
-financial calculations, strategy logic, risk formulas, add machine learning,
-provide recommendations, connect to brokers, or automate trading.
+Version 1.5 adds market-data readiness checks, requested/effective date
+transparency, provider retry diagnostics, and stricter cache/coverage
+validation on top of the real-instrument catalog. It does not change financial
+calculations, strategy logic, risk formulas, add machine learning, provide
+recommendations, connect to brokers, or automate trading.
 
 ## Primary Web App
 
@@ -45,6 +46,12 @@ real market observations from the configured third-party provider or a verified
 local cache. Demo, synthetic, proxy, similar-asset, or fabricated histories are
 not accepted by production API request schemas.
 
+Build & Simulate includes a deliberate data-readiness check before analytics
+run. The API exposes both the requested calendar range and the effective market
+observation range. Weekend and holiday boundaries may normalize to the first or
+last real observation inside the requested range; genuine missing history still
+fails with a typed coverage error.
+
 ## Market Data Cache
 
 The application market-data cache defaults to `data/cache`. To move it to
@@ -62,9 +69,9 @@ cache entries after 24 hours. `cache_only` mode uses valid matching cache
 entries regardless of age and never contacts the provider.
 
 Cache sidecars must prove exact instrument/listing identity, provider,
-currency, price-series semantics, adjustment basis, actual date coverage, and
-validation policy. Older cache entries without that provenance are invalidated
-or bypassed and must be regenerated from the provider.
+currency, price-series semantics, adjustment basis, actual date coverage,
+observation counts, and validation policy. Older cache entries without that
+provenance are invalidated or bypassed and must be regenerated from the provider.
 
 ## Instrument Catalog
 
@@ -103,7 +110,7 @@ npm run build
 ## Legacy Streamlit UI
 
 Streamlit remains available as a legacy UI during the web migration. It is not
-removed in v1.4.
+removed during the web migration.
 
 ```bash
 uv run streamlit run app/streamlit_app.py

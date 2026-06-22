@@ -52,7 +52,28 @@ export function InstrumentCard({ instrument }: InstrumentCardProps) {
           value={
             canSimulate
               ? `${instrument.historical_series.data_provider} ${instrument.historical_series.provider_symbol}`
-              : "Not available for simulation in v1.4"
+              : "Not available for simulation in this version"
+          }
+        />
+        <Info
+          label="Series type"
+          value={instrument.historical_series.series_type.replaceAll("_", " ")}
+        />
+        <Info
+          label="Price basis"
+          value={instrument.historical_series.price_basis ?? "Not available"}
+        />
+        <Info
+          label="Series verified"
+          value={instrument.historical_series.verified_at ?? "Not currently verified"}
+        />
+        <Info
+          label="Simulation"
+          value={
+            canSimulate
+              ? "Simulation-compatible exact market series"
+              : (instrument.historical_series.proxy_explanation ??
+                "Browsable only; no exact supported market series is configured.")
           }
         />
       </dl>

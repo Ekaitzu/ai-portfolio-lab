@@ -28,6 +28,9 @@ with clear assumptions and no recommendation language.
 - Browse a real-instrument catalog with ISINs, listings, exposure labels, and
   historical-series availability.
 - Run analytics by stable instrument IDs when exact history is available.
+- Check historical-data readiness before simulation, including cache/provider
+  status, requested range, effective market-observation range, and limiting
+  instruments when data is unavailable.
 - Read contextual explanations for displayed metrics, risk views, strategy
   rules, advanced settings, and glossary terms.
 
@@ -48,6 +51,13 @@ without changing numerical result meaning.
 Version 1.4 adds a verified educational instrument catalog, `/api/instruments`,
 the `/instruments` web page, and instrument-mode analytics. Proxy and
 reference-only instruments are browsable only and cannot be silently simulated.
+
+## Version 1.5
+
+Version 1.5 is a data-reliability and transparency release. It adds
+requested/effective market-date semantics, a readiness endpoint and review UI,
+bounded transient-provider retries, stricter gap detection, and clearer cache
+diagnostics. It does not introduce new financial analytics.
 
 ## Current Data Policy
 

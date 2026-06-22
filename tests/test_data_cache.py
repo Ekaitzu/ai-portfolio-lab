@@ -66,6 +66,7 @@ def test_cache_save_with_metadata_round_trip_preserves_sidecar(tmp_path) -> None
                 series_type="exact_market_price",
                 actual_start_date="2024-01-01",
                 actual_end_date="2024-01-02",
+                observation_count=2,
             )
         ],
     )

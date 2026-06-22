@@ -27,6 +27,9 @@
 - **1.4 Real Asset Universe And Instrument Catalog:** typed real-instrument
   catalog, `/api/instruments`, `/instruments`, stable instrument-ID analytics,
   and legacy symbol compatibility.
+- **1.5 Market Data Reliability And Coverage Intelligence:** requested versus
+  effective market-date handling, data-readiness preflight, provider retry
+  diagnostics, stricter cache/gap validation, and clearer provenance UI.
 - **Current data policy:** production analytics are real-market-data-only. The
   default `auto` mode uses verified cache or provider observations and fails
   with typed errors when complete real data is unavailable.

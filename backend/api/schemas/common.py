@@ -157,6 +157,8 @@ class DataSourceResponse(ApiModel):
     requested_end_date: str
     actual_start_date: str | None
     actual_end_date: str | None
+    effective_start_date: str | None
+    effective_end_date: str | None
     price_series_semantics: str
     adjustment_basis: str
     validation_policy: str

@@ -11,8 +11,30 @@ class ApiDomainError(Exception):
     status_code = 400
     code = "BAD_REQUEST"
 
-    def __init__(self, message: str) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        instrument_id: str | None = None,
+        requested_start_date: str | None = None,
+        requested_end_date: str | None = None,
+        available_start_date: str | None = None,
+        available_end_date: str | None = None,
+        effective_start_date: str | None = None,
+        effective_end_date: str | None = None,
+        retryable: bool = False,
+        recovery_action: str | None = None,
+    ) -> None:
         super().__init__(message)
+        self.instrument_id = instrument_id
+        self.requested_start_date = requested_start_date
+        self.requested_end_date = requested_end_date
+        self.available_start_date = available_start_date
+        self.available_end_date = available_end_date
+        self.effective_start_date = effective_start_date
+        self.effective_end_date = effective_end_date
+        self.retryable = retryable
+        self.recovery_action = recovery_action
 
 
 class ExternalDataError(ApiDomainError):
@@ -36,6 +58,61 @@ class HistoricalCoverageError(ApiDomainError):
     code = "HISTORICAL_COVERAGE_UNAVAILABLE"
 
 
+class StartCoverageUnavailableError(HistoricalCoverageError):
+    """Raised when a series starts too late for the requested range."""
+
+    code = "START_COVERAGE_UNAVAILABLE"
+
+
+class EndCoverageUnavailableError(HistoricalCoverageError):
+    """Raised when a series ends too early for the requested range."""
+
+    code = "END_COVERAGE_UNAVAILABLE"
+
+
+class NoCommonEffectiveRangeError(HistoricalCoverageError):
+    """Raised when selected instruments have no overlapping usable range."""
+
+    code = "NO_COMMON_EFFECTIVE_RANGE"
+
+
+class InsufficientObservationsError(HistoricalCoverageError):
+    """Raised when too few real observations are available for analytics."""
+
+    code = "INSUFFICIENT_OBSERVATIONS"
+
+
+class ProviderTimeoutError(ExternalDataError):
+    """Raised when the provider times out after bounded retries."""
+
+    code = "PROVIDER_TIMEOUT"
+
+
+class ProviderRateLimitError(ExternalDataError):
+    """Raised when the provider appears to be rate limiting requests."""
+
+    code = "PROVIDER_RATE_LIMIT"
+
+
+class ProviderTemporaryFailureError(ExternalDataError):
+    """Raised when a transient provider failure remains after retries."""
+
+    code = "PROVIDER_TEMPORARY_FAILURE"
+
+
+class InvalidExactSeriesError(ProviderDataUnusableError):
+    """Raised when an exact series is malformed or internally incomplete."""
+
+    code = "INVALID_EXACT_SERIES"
+
+
+class UnsupportedCalendarMappingError(ApiDomainError):
+    """Raised when a series cannot be classified for coverage validation."""
+
+    status_code = 422
+    code = "UNSUPPORTED_CALENDAR_MAPPING"
+
+
 class CacheUnavailableError(ApiDomainError):
     """Raised when cache-only data is unavailable."""
 
@@ -50,6 +127,12 @@ class CacheCorruptError(ApiDomainError):
     code = "CACHE_CORRUPT"
 
 
+class CacheMetadataMismatchError(CacheCorruptError):
+    """Raised when cache metadata does not match the requested exact series."""
+
+    code = "CACHE_METADATA_MISMATCH"
+
+
 class UnknownInstrumentError(ApiDomainError):
     """Raised when an instrument ID is not in the catalog."""
 
@@ -58,7 +141,7 @@ class UnknownInstrumentError(ApiDomainError):
 
 
 class InstrumentHistoryUnavailableError(ApiDomainError):
-    """Raised when an instrument cannot be simulated in v1.4."""
+    """Raised when an instrument cannot be simulated with exact history."""
 
     status_code = 400
     code = "INSTRUMENT_HISTORY_UNAVAILABLE"
@@ -94,9 +177,27 @@ def bad_request_from_exception(exc: Exception) -> HTTPException:
     if isinstance(exc, KeyError):
         detail = f"Missing required field or asset: {exc}"
     if isinstance(exc, ApiDomainError):
+        payload: dict[str, object] = {
+            "code": exc.code,
+            "message": detail,
+            "retryable": exc.retryable,
+        }
+        optional_fields = {
+            "instrument_id": exc.instrument_id,
+            "requested_start_date": exc.requested_start_date,
+            "requested_end_date": exc.requested_end_date,
+            "available_start_date": exc.available_start_date,
+            "available_end_date": exc.available_end_date,
+            "effective_start_date": exc.effective_start_date,
+            "effective_end_date": exc.effective_end_date,
+            "recovery_action": exc.recovery_action,
+        }
+        payload.update(
+            {key: value for key, value in optional_fields.items() if value is not None}
+        )
         return HTTPException(
             status_code=exc.status_code,
-            detail={"code": exc.code, "message": detail},
+            detail=payload,
         )
     return HTTPException(
         status_code=400,

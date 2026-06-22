@@ -33,3 +33,12 @@ export function formatDataSourceRange(dataSource: DataSourceMetadata): string {
       : "Unavailable";
   return `${actualRange}`;
 }
+
+export function formatEffectiveDataSourceRange(
+  dataSource: DataSourceMetadata,
+): string {
+  if (dataSource.effective_start_date && dataSource.effective_end_date) {
+    return `${dataSource.effective_start_date} to ${dataSource.effective_end_date}`;
+  }
+  return "Unavailable";
+}

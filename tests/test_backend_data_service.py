@@ -8,11 +8,14 @@ from backend.api.errors import (
     CacheCorruptError,
     CacheUnavailableError,
     ExternalDataError,
-    HistoricalCoverageError,
+    InvalidExactSeriesError,
+    NoCommonEffectiveRangeError,
     ProviderDataUnusableError,
+    StartCoverageUnavailableError,
 )
 from backend.api.schemas.backtest import BacktestRequest
-from backend.api.services import load_price_data_for_request
+from backend.api.schemas.readiness import DataReadinessRequest
+from backend.api.services import check_data_readiness, load_price_data_for_request
 
 from ai_portfolio_lab.data.cache import (
     build_cache_key,
@@ -29,6 +32,7 @@ def _request(
     symbols: list[str] | None = None,
     start_date: str = "2024-01-02",
     end_date: str = "2024-01-31",
+    benchmark_symbol: str | None = "SPY",
 ) -> BacktestRequest:
     selected = symbols or ["SPY", "QQQ"]
     weights = {symbol: 1 / len(selected) for symbol in selected}
@@ -38,7 +42,7 @@ def _request(
         end_date=end_date,
         weights=weights,
         initial_capital=10_000,
-        benchmark_symbol="SPY",
+        benchmark_symbol=benchmark_symbol,
         data_mode=data_mode,
     )
 
@@ -86,8 +90,74 @@ def test_data_service_auto_fetch_writes_and_reuses_verified_cache(
     assert (
         second.data_source.price_series_semantics == "portfolio_aligned_adjusted_close"
     )
+    assert second.data_source.effective_start_date == "2024-01-02"
+    assert second.data_source.effective_end_date == "2024-01-31"
     assert second.data_source.validation_policy == "real_market_data_v1"
     pd.testing.assert_frame_equal(first.prices, second.prices, check_freq=False)
+
+
+def test_weekend_requested_boundaries_normalize_to_market_observations(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
+    _fake_download_counter(monkeypatch)
+
+    context = load_price_data_for_request(
+        _request(
+            data_mode="auto",
+            symbols=["SPY"],
+            start_date="2024-01-07",
+            end_date="2024-01-14",
+        )
+    )
+
+    assert context.data_source.effective_start_date == "2024-01-08"
+    assert context.data_source.effective_end_date == "2024-01-12"
+    assert list(context.prices.index) == [
+        pd.Timestamp("2024-01-08"),
+        pd.Timestamp("2024-01-09"),
+        pd.Timestamp("2024-01-10"),
+        pd.Timestamp("2024-01-11"),
+        pd.Timestamp("2024-01-12"),
+    ]
+
+
+def test_crypto_weekend_boundaries_use_crypto_observation_dates(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
+
+    def crypto_download(
+        symbols: list[str],
+        start: object,
+        end: object,
+        interval: str,
+    ) -> pd.DataFrame:
+        dates = pd.date_range(start=start, end=end, name="date")
+        return pd.DataFrame(
+            {symbols[0]: [100.0 + index for index in range(len(dates))]},
+            index=dates,
+        )
+
+    monkeypatch.setattr(
+        "backend.api.services.download_price_history",
+        crypto_download,
+    )
+
+    context = load_price_data_for_request(
+        _request(
+            data_mode="auto",
+            symbols=["BTC-USD"],
+            start_date="2024-01-06",
+            end_date="2024-01-07",
+            benchmark_symbol=None,
+        )
+    )
+
+    assert context.data_source.effective_start_date == "2024-01-06"
+    assert context.data_source.effective_end_date == "2024-01-07"
 
 
 def test_recent_cache_within_ttl_preserves_original_retrieval_timestamp(
@@ -279,8 +349,104 @@ def test_incomplete_requested_coverage_raises_typed_error(
         incomplete_coverage,
     )
 
-    with pytest.raises(HistoricalCoverageError, match="First valid observation"):
+    with pytest.raises(StartCoverageUnavailableError, match="starts materially"):
         load_price_data_for_request(_request(data_mode="auto"))
+
+
+def test_no_common_effective_range_raises_typed_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
+
+    def separated_download(
+        symbols: list[str],
+        start: object,
+        end: object,
+        interval: str,
+    ) -> pd.DataFrame:
+        _ = start, end, interval
+        index = pd.DatetimeIndex(
+            ["2024-01-04", "2024-01-10", "2024-01-11", "2024-01-17"],
+            name="date",
+        )
+        return pd.DataFrame(
+            {
+                symbols[0]: [100.0, 101.0, None, None],
+                symbols[1]: [None, None, 200.0, 201.0],
+            },
+            index=index,
+        )
+
+    monkeypatch.setattr(
+        "backend.api.services.download_price_history",
+        separated_download,
+    )
+
+    with pytest.raises(NoCommonEffectiveRangeError):
+        load_price_data_for_request(
+            _request(data_mode="auto", start_date="2024-01-04", end_date="2024-01-17")
+        )
+
+
+def test_internal_gap_detection_rejects_suspicious_provider_gap(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
+
+    def gappy_download(
+        symbols: list[str],
+        start: object,
+        end: object,
+        interval: str,
+    ) -> pd.DataFrame:
+        _ = start, end, interval
+        return pd.DataFrame(
+            {symbols[0]: [100.0, 101.0]},
+            index=pd.DatetimeIndex(["2024-01-02", "2024-01-17"], name="date"),
+        )
+
+    monkeypatch.setattr(
+        "backend.api.services.download_price_history",
+        gappy_download,
+    )
+
+    with pytest.raises(InvalidExactSeriesError, match="suspicious internal gap"):
+        load_price_data_for_request(
+            _request(data_mode="auto", symbols=["SPY"], end_date="2024-01-17")
+        )
+
+
+def test_readiness_check_only_reports_fetch_required(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
+
+    result = check_data_readiness(
+        DataReadinessRequest(**_request(data_mode="auto").model_dump())
+    )
+
+    assert result.ready is False
+    assert result.status == "fetch_required"
+    assert result.records[0].readiness_status == "fetch_required"
+
+
+def test_readiness_fetch_if_needed_fetches_and_reports_ready(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
+    _fake_download_counter(monkeypatch)
+    payload = _request(data_mode="auto").model_dump()
+    payload["fetch_policy"] = "fetch_if_needed"
+
+    result = check_data_readiness(DataReadinessRequest(**payload))
+
+    assert result.ready is True
+    assert result.status == "ready"
+    assert {record.readiness_status for record in result.records} == {"ready_fetched"}
 
 
 def test_missing_metadata_is_not_auto_cache_hit(

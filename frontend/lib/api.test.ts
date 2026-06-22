@@ -62,7 +62,7 @@ describe("API client errors", () => {
     });
     const coverageError = new ApiClientError({
       status: 422,
-      code: "HISTORICAL_COVERAGE_UNAVAILABLE",
+      code: "START_COVERAGE_UNAVAILABLE",
       message: "Historical coverage unavailable.",
     });
 

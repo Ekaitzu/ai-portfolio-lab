@@ -5,10 +5,17 @@ integration, or regulated financial advisory product.
 
 ## Data
 
-The data layer uses adjusted prices when available. Mixed ETF and crypto
-calendars are aligned by forward-filling over the union of observed dates. This
-is simple and deterministic, but it can affect daily returns, correlations, and
-volatility when assets trade on different calendars.
+The data layer uses adjusted prices when available. API responses distinguish
+requested calendar dates from effective market-observation dates. A weekend or
+holiday request boundary may normalize to the first real observation on or after
+the requested start and the last real observation on or before the requested end.
+This is not treated as missing history.
+
+Mixed ETF and crypto calendars are aligned by forward-filling over the union of
+observed dates only after each asset's first real observation and only until its
+last real observation. Forward-filled values are portfolio-alignment inputs, not
+provider observations or raw market data. Excessive internal gaps are rejected as
+data-quality issues rather than interpolated.
 
 ## Backtesting
 
@@ -50,8 +57,13 @@ interface, not an official issuer or exchange source. Provider symbols,
 retrieval timestamps, series semantics, adjustment basis, and validation policy
 are recorded in cache metadata and API provenance.
 
-When complete requested coverage is unavailable, the API identifies the limiting
+When genuine requested coverage is unavailable, the API identifies the limiting
 instrument and reports its first and last valid observations. It does not
-silently shorten simulation ranges. Forward filling remains only a
-portfolio-alignment operation after the first real observation and is not
-represented as an actual market observation.
+silently shorten simulation ranges. Data-readiness checks surface cache/provider
+status before analytics execution, but analytics endpoints still perform their
+own validation.
+
+Provider requests use bounded retries only for likely transient failures such as
+timeouts, connection problems, rate limits, or temporary upstream failures. There
+is no retry or fallback for invalid symbols, unsupported instruments, proxy
+series, empty responses, malformed responses, or coverage failures.

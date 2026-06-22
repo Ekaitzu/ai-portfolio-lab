@@ -2,6 +2,7 @@ import {
   formatActualSource,
   formatDataSourceRange,
   formatDataSourceSummary,
+  formatEffectiveDataSourceRange,
 } from "@/lib/data-source";
 import type { DataSourceMetadata } from "@/lib/types";
 
@@ -47,9 +48,15 @@ export function DataSourcePanel({ dataSource }: DataSourcePanelProps) {
         </div>
         <div>
           <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Data range
+            Returned range
           </dt>
           <dd>{formatDataSourceRange(dataSource)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Effective range
+          </dt>
+          <dd>{formatEffectiveDataSourceRange(dataSource)}</dd>
         </div>
         <div>
           <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">

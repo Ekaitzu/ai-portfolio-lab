@@ -15,13 +15,12 @@ from ai_portfolio_lab.ui.components import (
     weight_summary_card,
 )
 from ai_portfolio_lab.ui.copy import (
-    DEMO_DATA_WARNING,
     EDUCATIONAL_DISCLAIMER,
     NO_RECOMMENDATIONS_NOTE,
+    REAL_DATA_ONLY_NOTE,
     SIMPLIFIED_EXECUTION_NOTE,
     empty_state_for,
 )
-from ai_portfolio_lab.ui.demo_data import make_demo_price_frame
 from ai_portfolio_lab.ui.inputs import (
     build_backtest_config,
     normalize_percentage_inputs,
@@ -48,10 +47,10 @@ from ai_portfolio_lab.ui.tables import (
 from ai_portfolio_lab.ui.theme import configure_page
 
 __all__ = [
-    "DEMO_DATA_WARNING",
     "EDUCATIONAL_DISCLAIMER",
     "MetricCard",
     "NO_RECOMMENDATIONS_NOTE",
+    "REAL_DATA_ONLY_NOTE",
     "SIMPLIFIED_EXECUTION_NOTE",
     "annual_returns_to_display_frame",
     "build_backtest_config",
@@ -68,7 +67,6 @@ __all__ = [
     "format_return_periods_frame",
     "format_stress_results_frame",
     "format_transactions_frame",
-    "make_demo_price_frame",
     "metric_card",
     "metrics_to_display_frame",
     "normalize_percentage_inputs",

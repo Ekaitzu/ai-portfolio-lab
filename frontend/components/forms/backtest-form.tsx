@@ -21,6 +21,7 @@ import {
   formatSignedCurrency,
   formatSignedPercent,
 } from "@/lib/format";
+import { getSimulationReadinessIssues } from "@/lib/portfolio-builder";
 import type { ConfiguredResult } from "@/lib/portfolio-state";
 import type {
   AnnualReturnPoint,
@@ -36,6 +37,11 @@ export function BacktestForm() {
   const [error, setError] = useState<Error | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const resultIsStale = result !== null && result.fingerprint !== settings.fingerprint;
+  const readinessIssues = getSimulationReadinessIssues(
+    settings.config,
+    settings.instrumentDetails,
+  );
+  const canSubmit = readinessIssues.length === 0 && !isLoading;
 
   async function handleSubmit(): Promise<void> {
     setError(null);
@@ -57,58 +63,69 @@ export function BacktestForm() {
     }
   }
 
-  function handleUseDemoData(): void {
-    settings.setDataMode("demo");
+  function handleUseSavedDataOnly(): void {
+    settings.setDataMode("cache_only");
     setError(null);
     setResult(null);
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
-      <section className="space-y-4">
-        <PortfolioSettingsPanel settings={settings} />
-        {error ? (
-          <StatusBanner
-            tone="error"
-            title="Simulation could not run"
-            description={error.message}
-            action={
-              settings.dataMode !== "demo" && isRecoverableDataSourceError(error) ? (
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
-                    disabled={isLoading}
-                    onClick={handleSubmit}
-                    type="button"
-                  >
-                    {settings.dataMode === "live"
-                      ? "Retry live data"
-                      : "Retry saved data"}
-                  </button>
-                  <button
-                    className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
-                    onClick={handleUseDemoData}
-                    type="button"
-                  >
-                    Use demo data instead
-                  </button>
-                </div>
-              ) : undefined
-            }
-          />
-        ) : null}
-        {isLoading ? <LoadingState label="Running historical simulation..." /> : null}
-        <Button
-          type="button"
-          onClick={handleSubmit}
-          disabled={isLoading}
-          className="w-full sm:w-auto"
-        >
-          {isLoading ? "Running..." : "Run Portfolio Simulation"}
-        </Button>
+    <div className="grid gap-6 2xl:grid-cols-[minmax(0,1.2fr)_minmax(420px,0.8fr)]">
+      <section className="min-w-0 space-y-4">
+        <PortfolioSettingsPanel
+          settings={settings}
+          reviewAction={
+            <div className="space-y-4">
+              {error ? (
+                <StatusBanner
+                  tone="error"
+                  title="Simulation could not run"
+                  description={error.message}
+                  action={
+                    isRecoverableDataSourceError(error) ? (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
+                          disabled={!canSubmit}
+                          onClick={handleSubmit}
+                          type="button"
+                        >
+                          {settings.dataMode === "cache_only"
+                            ? "Retry saved data"
+                            : "Retry real market data"}
+                        </button>
+                        {settings.dataMode !== "cache_only" ? (
+                          <button
+                            className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
+                            onClick={handleUseSavedDataOnly}
+                            type="button"
+                          >
+                            Use saved market data only
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : undefined
+                  }
+                />
+              ) : null}
+              {isLoading ? (
+                <LoadingState label="Running historical simulation..." />
+              ) : null}
+              <Button
+                type="button"
+                onClick={handleSubmit}
+                disabled={!canSubmit}
+                title={readinessIssues[0]}
+                className="w-full sm:w-auto"
+              >
+                {isLoading ? "Running..." : "Run Historical Simulation"}
+              </Button>
+            </div>
+          }
+        />
       </section>
 
-      <section className="space-y-4">
+      <section className="min-w-0 space-y-4">
         {result && !resultIsStale ? (
           <BacktestResults result={result.value} />
         ) : resultIsStale ? (

@@ -21,7 +21,7 @@ export function AssetCard({ asset, checked, weight, onToggle }: AssetCardProps) 
           {asset.friendly_name}
         </span>
         <span className="block text-xs font-medium uppercase tracking-[0.12em] text-slate-500">
-          {asset.symbol} - {asset.purpose}
+          Instrument ID: {asset.symbol} - {asset.purpose}
         </span>
         <span className="block leading-5 text-slate-600">{asset.description}</span>
         <span className="block text-xs text-slate-500">{asset.risk_label}</span>

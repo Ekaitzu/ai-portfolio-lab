@@ -20,9 +20,10 @@ Next.js frontend -> FastAPI backend -> ai_portfolio_lab package
 - `backtesting/` runs deterministic fractional-share simulations and metrics.
 - `risk/` provides drawdown, rolling, stress, exposure, and period analysis.
 - `strategies/` generates no-lookahead educational weight schedules.
-- `domain/` contains shared portfolio domain objects.
-- `domain/assets.py` contains the Python source of truth for educational asset
-  metadata used by APIs and web labels.
+- `domain/` contains shared portfolio domain objects and the instrument catalog.
+- `domain/catalog.py` contains typed exposure, instrument, listing, and
+  historical-series definitions. `domain/assets.py` projects legacy symbol
+  compatibility metadata from that catalog.
 - `ui/` contains Streamlit presentation helpers for the legacy UI.
 - `frontend/lib/education/` contains typed static education content for the
   web app. It does not own financial calculations or API data.
@@ -31,12 +32,23 @@ Financial, risk, and strategy calculations stay in `src/ai_portfolio_lab/`.
 FastAPI routes validate and serialize. Next.js components present data and call
 the API. UI files should not duplicate calculation formulas.
 
-Version 1.3 adds explicit demo, live historical, and saved-cache data modes. A
+Version 1.3 adds metadata-backed live historical data and saved-cache modes. A
 shared backend data service loads cleaned prices and provenance for backtest,
-risk, and strategy endpoints. Demo data remains the default web flow.
+risk, and strategy endpoints.
+
+Version 1.4 adds instrument-mode request handling. Backend services validate
+that requests use either legacy symbols or stable instrument IDs, resolve exact
+historical series to provider symbols internally, load/cache provider data, then
+rename analytical columns back to stable instrument IDs before calling existing
+calculation engines.
 
 The application market-data cache defaults to `data/cache` and can be moved with
 `AI_PORTFOLIO_LAB_CACHE_DIR`. API responses expose data-source provenance but do
 not expose local filesystem paths. Cache CSV files have sidecar metadata with
-provider, interval, request range, actual range, symbols, and original retrieval
-time so live mode can apply deterministic freshness checks.
+provider, interval, request range, actual range, symbols, instrument/listing
+identity, currency, price-series semantics, adjustment basis, validation policy,
+and original retrieval time so live mode can apply deterministic freshness
+checks. Older CSV or metadata entries without this provenance are invalidated.
+
+Production API request schemas accept `auto`, `live`, or `cache_only`. `auto` is
+the default and never uses demo, synthetic, proxy, or similar-asset data.

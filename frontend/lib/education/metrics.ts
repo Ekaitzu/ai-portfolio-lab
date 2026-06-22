@@ -64,7 +64,7 @@ export const METRIC_EDUCATION: MetricEducation[] = [
     whyItMatters:
       "It shows the kind of historical decline a user would have needed to tolerate in the simulation.",
     limitation:
-      "It describes the tested history or demo scenario and is not the maximum possible future loss.",
+      "It describes the tested historical period and is not the maximum possible future loss.",
     example: "Peak 10,000 -> low 7,000 -> drawdown -30%.",
     relatedGlossaryKeys: ["drawdown", "risk"],
     learnAnchor: "risk-metrics",

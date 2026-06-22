@@ -66,8 +66,8 @@ export function RiskDashboard() {
     }
   }
 
-  function handleUseDemoData(): void {
-    settings.setDataMode("demo");
+  function handleUseSavedDataOnly(): void {
+    settings.setDataMode("cache_only");
     setError(null);
     setResult(null);
   }
@@ -128,7 +128,7 @@ export function RiskDashboard() {
             title="Risk analysis could not run"
             description={error.message}
             action={
-              settings.dataMode !== "demo" && isRecoverableDataSourceError(error) ? (
+              isRecoverableDataSourceError(error) ? (
                 <div className="flex flex-wrap gap-2">
                   <button
                     className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
@@ -136,17 +136,19 @@ export function RiskDashboard() {
                     onClick={handleSubmit}
                     type="button"
                   >
-                    {settings.dataMode === "live"
-                      ? "Retry live data"
-                      : "Retry saved data"}
+                    {settings.dataMode === "cache_only"
+                      ? "Retry saved data"
+                      : "Retry real market data"}
                   </button>
-                  <button
-                    className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
-                    onClick={handleUseDemoData}
-                    type="button"
-                  >
-                    Use demo data instead
-                  </button>
+                  {settings.dataMode !== "cache_only" ? (
+                    <button
+                      className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
+                      onClick={handleUseSavedDataOnly}
+                      type="button"
+                    >
+                      Use saved market data only
+                    </button>
+                  ) : null}
                 </div>
               ) : undefined
             }

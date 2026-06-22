@@ -1,13 +1,12 @@
 import type { ActualDataSource, DataSourceMetadata, DataMode } from "@/lib/types";
 
 const modeLabels: Record<DataMode, string> = {
-  demo: "Demo data",
+  auto: "Auto real market data",
   live: "Live market data",
-  cache: "Saved market data only",
+  cache_only: "Saved market data only",
 };
 
 const sourceLabels: Record<ActualDataSource, string> = {
-  demo: "Demo",
   live: "Live",
   cache: "Cached",
 };
@@ -21,13 +20,10 @@ export function formatActualSource(source: ActualDataSource): string {
 }
 
 export function formatDataSourceSummary(dataSource: DataSourceMetadata): string {
-  if (dataSource.actual_source === "demo") {
-    return "Artificial reproducible prices. No internet required.";
-  }
   if (dataSource.actual_source === "cache") {
-    return "Historical prices loaded from the local application cache.";
+    return "Validated real historical prices loaded from the local application cache.";
   }
-  return "Historical prices requested from the external provider and cached locally.";
+  return "Validated real historical prices requested from the third-party provider and cached locally.";
 }
 
 export function formatDataSourceRange(dataSource: DataSourceMetadata): string {

@@ -9,7 +9,11 @@ from backend.api.schemas.strategies import (
     StrategyComparisonResponse,
 )
 from backend.api.serializers import serialize_strategy_comparison
-from backend.api.services import build_backtest_config, load_price_data_for_request
+from backend.api.services import (
+    build_backtest_config,
+    load_price_data_for_request,
+    resolve_defensive_asset,
+)
 
 router = APIRouter(tags=["strategies"])
 
@@ -31,7 +35,11 @@ def compare_strategies_endpoint(
                 trend_window=parameters.trend_window,
                 volatility_window=parameters.volatility_window,
                 target_volatility=parameters.target_volatility,
-                cash_like_asset=parameters.cash_like_asset,
+                cash_like_asset=resolve_defensive_asset(
+                    request,
+                    cash_like_asset=parameters.cash_like_asset,
+                    defensive_instrument_id=parameters.defensive_instrument_id,
+                ),
             )
             for parameters in request.strategies
         ]
@@ -42,6 +50,6 @@ def compare_strategies_endpoint(
     return serialize_strategy_comparison(
         comparison,
         data_mode=request.data_mode,
-        used_demo_data=request.data_mode == "demo",
+        used_demo_data=False,
         data_source=price_context.data_source,
     )

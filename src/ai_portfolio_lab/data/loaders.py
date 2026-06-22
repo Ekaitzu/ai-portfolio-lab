@@ -1,17 +1,9 @@
 """Market data loaders isolated from the rest of the data engine."""
 
 from collections.abc import Sequence
-from pathlib import Path
 
 import pandas as pd
 
-from ai_portfolio_lab.data.cache import (
-    build_cache_key,
-    cache_exists,
-    get_cache_dir,
-    load_price_frame,
-    save_price_frame,
-)
 from ai_portfolio_lab.data.cleaning import (
     DataValidationError,
     align_price_frame,
@@ -55,42 +47,24 @@ def load_price_history(
     interval: str = "1d",
     *,
     use_cache: bool = True,
-    cache_root: Path | str | None = None,
+    cache_root: object | None = None,
 ) -> pd.DataFrame:
-    """Load adjusted prices, using raw and processed CSV caches when available."""
+    """Load adjusted prices directly from the configured market-data provider.
+
+    ``use_cache`` and ``cache_root`` are retained for backward-compatible call
+    signatures. The legacy package-level CSV cache is intentionally bypassed
+    because it does not carry the strict provenance metadata required by the web
+    API. Metadata-backed caching lives in ``backend.api.services``.
+    """
     normalized_symbols = _normalize_symbols(symbols)
-    raw_path = get_cache_dir("raw", cache_root) / build_cache_key(
+    _ = use_cache, cache_root
+    raw_prices = download_price_history(
         normalized_symbols,
-        start,
-        end,
-        interval,
+        start=start,
+        end=end,
+        interval=interval,
     )
-    processed_path = get_cache_dir("processed", cache_root) / build_cache_key(
-        normalized_symbols,
-        start,
-        end,
-        interval,
-    )
-
-    if use_cache and cache_exists(processed_path):
-        return load_price_frame(processed_path)
-
-    if use_cache and cache_exists(raw_path):
-        raw_prices = load_price_frame(raw_path)
-    else:
-        raw_prices = download_price_history(
-            normalized_symbols,
-            start=start,
-            end=end,
-            interval=interval,
-        )
-        if use_cache:
-            save_price_frame(raw_prices, raw_path)
-
-    processed_prices = align_price_frame(raw_prices)
-    if use_cache:
-        save_price_frame(processed_prices, processed_path)
-    return processed_prices
+    return align_price_frame(raw_prices)
 
 
 def _normalize_symbols(symbols: str | Sequence[str]) -> tuple[str, ...]:

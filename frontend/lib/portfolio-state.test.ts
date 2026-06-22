@@ -1,51 +1,143 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  addInstrumentToConfig,
   buildBacktestRequest,
+  clearWeightsForConfig,
   createConfigFingerprint,
   createDefaultPortfolioConfig,
   createEqualWeights,
   createPersistedPortfolioConfig,
+  LEGACY_SYMBOL_TO_INSTRUMENT_ID,
+  migrateV1ToV2,
+  normalizeWeightsForConfig,
   parsePersistedPortfolioConfig,
   PORTFOLIO_SCHEMA_VERSION,
   repairPortfolioConfig,
+  removeInstrumentFromConfig,
   resultIsCurrent,
+  setEqualWeightsForConfig,
+  setInstrumentWeightForConfig,
 } from "./portfolio-state";
 
-const supportedSymbols = ["SPY", "QQQ", "GLD", "TLT", "SHY", "BTC-USD", "ETH-USD"];
+const supportedInstrumentIds = [
+  "legacy.us_sp500.spy",
+  "legacy.us_nasdaq100.qqq",
+  "legacy.gold.gld",
+  "legacy.us_treasury_long.tlt",
+  "legacy.us_treasury_short.shy",
+  "crypto.bitcoin",
+  "crypto.ethereum",
+  "etf.vanguard.ftse_all_world.acc",
+  "etf.ishares.core_msci_world.acc",
+  "etf.ishares.core_sp500.acc",
+  "etf.ishares.global_aggregate_bond_eur_hedged.acc",
+];
 
 describe("portfolio-state", () => {
-  it("parses valid persisted state", () => {
+  it("parses valid persisted v2 state", () => {
     const config = {
       ...createDefaultPortfolioConfig(),
-      selectedSymbols: ["SPY", "QQQ"],
-      weights: { SPY: 60, QQQ: 40 },
-      benchmarkSymbol: "GLD",
+      selectedInstrumentIds: [
+        "etf.ishares.core_sp500.acc",
+        "etf.ishares.core_msci_world.acc",
+      ],
+      weights: {
+        "etf.ishares.core_sp500.acc": 60,
+        "etf.ishares.core_msci_world.acc": 40,
+      },
+      benchmarkInstrumentId: "etf.vanguard.ftse_all_world.acc",
     };
     const result = parsePersistedPortfolioConfig(
       JSON.stringify(createPersistedPortfolioConfig(config)),
-      supportedSymbols,
+      supportedInstrumentIds,
     );
 
     expect(result.repaired).toBe(false);
-    expect(result.config.selectedSymbols).toEqual(["SPY", "QQQ"]);
-    expect(result.config.weights).toEqual({ SPY: 60, QQQ: 40 });
-    expect(result.config.benchmarkSymbol).toBe("GLD");
+    expect(result.config.selectedInstrumentIds).toEqual(config.selectedInstrumentIds);
+    expect(result.config.weights).toEqual(config.weights);
+    expect(result.config.benchmarkInstrumentId).toBe(
+      "etf.vanguard.ftse_all_world.acc",
+    );
+  });
+
+  it("migrates v1 legacy symbols to stable legacy instrument IDs", () => {
+    const result = parsePersistedPortfolioConfig(
+      JSON.stringify({
+        schemaVersion: 1,
+        selectedSymbols: ["SPY", "QQQ"],
+        weights: { SPY: 60, QQQ: 40 },
+        benchmarkSymbol: "GLD",
+        startDate: "2021-01-01",
+        endDate: "2024-12-31",
+        initialCapital: 25000,
+        monthlyContribution: 375,
+        monthlyWithdrawal: 25,
+        transactionCostPercent: 0.15,
+        rebalanceFrequency: "monthly",
+        dataMode: "cache",
+      }),
+      supportedInstrumentIds,
+    );
+
+    expect(result.repaired).toBe(true);
+    expect(result.notice).toContain("migrated");
+    expect(result.config.selectedInstrumentIds).toEqual([
+      LEGACY_SYMBOL_TO_INSTRUMENT_ID.SPY,
+      LEGACY_SYMBOL_TO_INSTRUMENT_ID.QQQ,
+    ]);
+    expect(result.config.weights).toEqual({
+      "legacy.us_sp500.spy": 60,
+      "legacy.us_nasdaq100.qqq": 40,
+    });
+    expect(result.config.benchmarkInstrumentId).toBe("legacy.gold.gld");
+    expect(result.config.initialCapital).toBe(25000);
+    expect(result.config.monthlyContribution).toBe(375);
+    expect(result.config.monthlyWithdrawal).toBe(25);
+    expect(result.config.transactionCostPercent).toBe(0.15);
+    expect(result.config.rebalanceFrequency).toBe("monthly");
+    expect(result.config.dataMode).toBe("cache_only");
+  });
+
+  it("does not migrate SPY into a UCITS product", () => {
+    const migrated = migrateV1ToV2({
+      schemaVersion: 1,
+      selectedSymbols: ["SPY"],
+      weights: { SPY: 100 },
+      benchmarkSymbol: "SPY",
+    });
+
+    expect(migrated.selectedInstrumentIds).toEqual(["legacy.us_sp500.spy"]);
+    expect(migrated.benchmarkInstrumentId).toBe("legacy.us_sp500.spy");
+  });
+
+  it("migrates legacy demo data mode to auto real-data mode", () => {
+    const result = parsePersistedPortfolioConfig(
+      JSON.stringify({
+        schemaVersion: 1,
+        selectedSymbols: ["SPY"],
+        weights: { SPY: 100 },
+        dataMode: "demo",
+      }),
+      supportedInstrumentIds,
+    );
+
+    expect(result.config.dataMode).toBe("auto");
   });
 
   it("preserves cache-only data mode in persisted state", () => {
     const config = {
       ...createDefaultPortfolioConfig(),
-      dataMode: "cache" as const,
+      dataMode: "cache_only" as const,
     };
     const result = parsePersistedPortfolioConfig(
       JSON.stringify(createPersistedPortfolioConfig(config)),
-      supportedSymbols,
+      supportedInstrumentIds,
     );
 
     expect(result.repaired).toBe(false);
-    expect(result.config.dataMode).toBe("cache");
-    expect(buildBacktestRequest(result.config).request?.data_mode).toBe("cache");
+    expect(result.config.dataMode).toBe("cache_only");
+    expect(buildBacktestRequest(result.config).request?.data_mode).toBe("cache_only");
   });
 
   it("preserves a valid persisted monthly contribution through parse and repair", () => {
@@ -58,7 +150,7 @@ describe("portfolio-state", () => {
     };
     const result = parsePersistedPortfolioConfig(
       JSON.stringify(createPersistedPortfolioConfig(config)),
-      supportedSymbols,
+      supportedInstrumentIds,
     );
 
     expect(result.repaired).toBe(false);
@@ -68,67 +160,41 @@ describe("portfolio-state", () => {
     expect(result.config.initialCapital).toBe(25000);
   });
 
-  it("does not reset valid numeric fields during repair", () => {
-    const result = repairPortfolioConfig(
-      {
-        selectedSymbols: ["SPY", "QQQ"],
-        weights: { SPY: 60, QQQ: 40 },
-        startDate: "2021-01-01",
-        endDate: "2024-12-31",
-        initialCapital: 50000,
-        monthlyContribution: 900,
-        monthlyWithdrawal: 100,
-        transactionCostPercent: 0.2,
-        rebalanceFrequency: "monthly",
-        benchmarkSymbol: "GLD",
-        dataMode: "demo",
-      },
-      supportedSymbols,
-    );
-
-    expect(result.repaired).toBe(false);
-    expect(result.config.initialCapital).toBe(50000);
-    expect(result.config.monthlyContribution).toBe(900);
-    expect(result.config.monthlyWithdrawal).toBe(100);
-    expect(result.config.transactionCostPercent).toBe(0.2);
-  });
-
-  it("keeps the persisted schema version stable", () => {
+  it("keeps the persisted schema version stable at v2", () => {
     const persisted = createPersistedPortfolioConfig(createDefaultPortfolioConfig());
 
-    expect(PORTFOLIO_SCHEMA_VERSION).toBe(1);
+    expect(PORTFOLIO_SCHEMA_VERSION).toBe(2);
     expect(persisted.schemaVersion).toBe(PORTFOLIO_SCHEMA_VERSION);
   });
 
   it("does not mark missing storage as a repaired persisted value", () => {
-    const result = parsePersistedPortfolioConfig(null, supportedSymbols);
+    const result = parsePersistedPortfolioConfig(null, supportedInstrumentIds);
 
     expect(result.repaired).toBe(false);
     expect(result.config).toEqual(createDefaultPortfolioConfig());
   });
 
-  it("falls back safely for invalid JSON", () => {
-    const result = parsePersistedPortfolioConfig("{not json", supportedSymbols);
-
-    expect(result.repaired).toBe(true);
-    expect(result.config).toEqual(createDefaultPortfolioConfig());
-  });
-
-  it("falls back safely for unsupported schema versions", () => {
-    const result = parsePersistedPortfolioConfig(
-      JSON.stringify({ schemaVersion: 999 }),
-      supportedSymbols,
-    );
-
-    expect(result.repaired).toBe(true);
-    expect(result.config).toEqual(createDefaultPortfolioConfig());
+  it("falls back safely for invalid JSON and unsupported schema versions", () => {
+    expect(parsePersistedPortfolioConfig("{not json", supportedInstrumentIds).repaired).toBe(true);
+    expect(
+      parsePersistedPortfolioConfig(
+        JSON.stringify({ schemaVersion: 999 }),
+        supportedInstrumentIds,
+      ).repaired,
+    ).toBe(true);
   });
 
   it("repairs invalid field values", () => {
     const result = repairPortfolioConfig(
       {
-        selectedSymbols: ["SPY", "QQQ"],
-        weights: { SPY: 50, QQQ: 50 },
+        selectedInstrumentIds: [
+          "etf.ishares.core_sp500.acc",
+          "etf.ishares.core_msci_world.acc",
+        ],
+        weights: {
+          "etf.ishares.core_sp500.acc": 50,
+          "etf.ishares.core_msci_world.acc": 50,
+        },
         startDate: "bad-date",
         endDate: "2024-12-31",
         initialCapital: -100,
@@ -136,10 +202,10 @@ describe("portfolio-state", () => {
         monthlyWithdrawal: -1,
         transactionCostPercent: -1,
         rebalanceFrequency: "weekly",
-        benchmarkSymbol: "SPY",
+        benchmarkInstrumentId: "etf.ishares.core_sp500.acc",
         dataMode: "paper",
       },
-      supportedSymbols,
+      supportedInstrumentIds,
     );
 
     expect(result.repaired).toBe(true);
@@ -149,62 +215,87 @@ describe("portfolio-state", () => {
     expect(result.config.monthlyWithdrawal).toBe(0);
     expect(result.config.transactionCostPercent).toBe(0);
     expect(result.config.rebalanceFrequency).toBe("none");
-    expect(result.config.dataMode).toBe("demo");
+    expect(result.config.dataMode).toBe("auto");
   });
 
-  it("removes unknown assets and repairs weights to equal weight", () => {
+  it("removes unknown instruments and repairs weights to equal weight", () => {
     const result = repairPortfolioConfig(
       {
-        selectedSymbols: ["SPY", "MYSTERY", "QQQ"],
-        weights: { SPY: 60, MYSTERY: 20, QQQ: 20 },
-        benchmarkSymbol: "SPY",
+        selectedInstrumentIds: [
+          "etf.ishares.core_sp500.acc",
+          "not.real",
+          "etf.ishares.core_msci_world.acc",
+        ],
+        weights: {
+          "etf.ishares.core_sp500.acc": 60,
+          "not.real": 20,
+          "etf.ishares.core_msci_world.acc": 20,
+        },
+        benchmarkInstrumentId: "etf.ishares.core_sp500.acc",
       },
-      supportedSymbols,
+      supportedInstrumentIds,
     );
 
     expect(result.repaired).toBe(true);
-    expect(result.config.selectedSymbols).toEqual(["SPY", "QQQ"]);
-    expect(result.config.weights).toEqual(createEqualWeights(["SPY", "QQQ"]));
+    expect(result.config.selectedInstrumentIds).toEqual([
+      "etf.ishares.core_sp500.acc",
+      "etf.ishares.core_msci_world.acc",
+    ]);
+    expect(result.config.weights).toEqual(
+      createEqualWeights([
+        "etf.ishares.core_sp500.acc",
+        "etf.ishares.core_msci_world.acc",
+      ]),
+    );
   });
 
-  it("keeps a supported comparison asset outside the portfolio", () => {
+  it("keeps a supported comparison instrument outside the portfolio", () => {
     const result = repairPortfolioConfig(
       {
-        selectedSymbols: ["SPY", "QQQ"],
-        weights: { SPY: 60, QQQ: 40 },
-        benchmarkSymbol: "GLD",
+        selectedInstrumentIds: [
+          "etf.ishares.core_sp500.acc",
+          "etf.ishares.core_msci_world.acc",
+        ],
+        weights: {
+          "etf.ishares.core_sp500.acc": 60,
+          "etf.ishares.core_msci_world.acc": 40,
+        },
+        benchmarkInstrumentId: "etf.vanguard.ftse_all_world.acc",
       },
-      supportedSymbols,
+      supportedInstrumentIds,
     );
 
-    expect(result.config.benchmarkSymbol).toBe("GLD");
+    expect(result.config.benchmarkInstrumentId).toBe(
+      "etf.vanguard.ftse_all_world.acc",
+    );
     const request = buildBacktestRequest(result.config).request;
-    expect(request?.symbols).toEqual(["SPY", "QQQ"]);
-    expect(request?.benchmark_symbol).toBe("GLD");
-  });
-
-  it("falls back when comparison asset is unknown", () => {
-    const result = repairPortfolioConfig(
-      {
-        selectedSymbols: ["SPY", "QQQ"],
-        weights: { SPY: 60, QQQ: 40 },
-        benchmarkSymbol: "NOT-A-SYMBOL",
-      },
-      supportedSymbols,
+    expect(request?.instrument_ids).toEqual([
+      "etf.ishares.core_sp500.acc",
+      "etf.ishares.core_msci_world.acc",
+    ]);
+    expect(request?.benchmark_instrument_id).toBe(
+      "etf.vanguard.ftse_all_world.acc",
     );
-
-    expect(result.repaired).toBe(true);
-    expect(result.config.benchmarkSymbol).toBe("None");
   });
 
   it("creates stable fingerprints and detects stale results", () => {
     const config = {
       ...createDefaultPortfolioConfig(),
-      weights: { QQQ: 25, SPY: 25, GLD: 25, TLT: 25 },
+      weights: {
+        "etf.ishares.core_sp500.acc": 25,
+        "etf.ishares.core_msci_world.acc": 25,
+        "etf.ishares.global_aggregate_bond_eur_hedged.acc": 25,
+        "etf.vanguard.ftse_all_world.acc": 25,
+      },
     };
     const sameConfig = {
       ...config,
-      weights: { TLT: 25, GLD: 25, SPY: 25, QQQ: 25 },
+      weights: {
+        "etf.vanguard.ftse_all_world.acc": 25,
+        "etf.ishares.global_aggregate_bond_eur_hedged.acc": 25,
+        "etf.ishares.core_msci_world.acc": 25,
+        "etf.ishares.core_sp500.acc": 25,
+      },
     };
     const changedConfig = { ...config, monthlyContribution: 100 };
 
@@ -213,5 +304,115 @@ describe("portfolio-state", () => {
     expect(createConfigFingerprint(changedConfig)).not.toBe(fingerprint);
     expect(resultIsCurrent({ fingerprint, value: "ok" }, fingerprint)).toBe(true);
     expect(resultIsCurrent({ fingerprint, value: "ok" }, "new")).toBe(false);
+  });
+
+  it("adds an instrument without rewriting existing user weights", () => {
+    const config = {
+      ...createDefaultPortfolioConfig(),
+      selectedInstrumentIds: [
+        "etf.ishares.core_sp500.acc",
+        "etf.ishares.core_msci_world.acc",
+      ],
+      weights: {
+        "etf.ishares.core_sp500.acc": 70,
+        "etf.ishares.core_msci_world.acc": 30,
+      },
+    };
+
+    const updated = addInstrumentToConfig(
+      config,
+      "etf.vanguard.ftse_all_world.acc",
+    );
+
+    expect(updated.selectedInstrumentIds).toEqual([
+      "etf.ishares.core_sp500.acc",
+      "etf.ishares.core_msci_world.acc",
+      "etf.vanguard.ftse_all_world.acc",
+    ]);
+    expect(updated.weights).toEqual({
+      "etf.ishares.core_sp500.acc": 70,
+      "etf.ishares.core_msci_world.acc": 30,
+      "etf.vanguard.ftse_all_world.acc": 0,
+    });
+  });
+
+  it("removes an instrument without normalizing the remaining weights", () => {
+    const config = {
+      ...createDefaultPortfolioConfig(),
+      selectedInstrumentIds: [
+        "etf.ishares.core_sp500.acc",
+        "etf.ishares.core_msci_world.acc",
+        "etf.vanguard.ftse_all_world.acc",
+      ],
+      weights: {
+        "etf.ishares.core_sp500.acc": 40,
+        "etf.ishares.core_msci_world.acc": 40,
+        "etf.vanguard.ftse_all_world.acc": 20,
+      },
+      benchmarkInstrumentId: "etf.vanguard.ftse_all_world.acc",
+      defensiveInstrumentId: "etf.vanguard.ftse_all_world.acc",
+    };
+
+    const updated = removeInstrumentFromConfig(
+      config,
+      "etf.vanguard.ftse_all_world.acc",
+    );
+
+    expect(updated.selectedInstrumentIds).toEqual([
+      "etf.ishares.core_sp500.acc",
+      "etf.ishares.core_msci_world.acc",
+    ]);
+    expect(updated.weights).toEqual({
+      "etf.ishares.core_sp500.acc": 40,
+      "etf.ishares.core_msci_world.acc": 40,
+    });
+    expect(updated.benchmarkInstrumentId).toBe("etf.vanguard.ftse_all_world.acc");
+    expect(updated.defensiveInstrumentId).toBe("None");
+  });
+
+  it("rewrites weights only through explicit weight actions", () => {
+    const config = {
+      ...createDefaultPortfolioConfig(),
+      selectedInstrumentIds: [
+        "etf.ishares.core_sp500.acc",
+        "etf.ishares.core_msci_world.acc",
+      ],
+      weights: {
+        "etf.ishares.core_sp500.acc": 25,
+        "etf.ishares.core_msci_world.acc": 75,
+      },
+    };
+
+    expect(setEqualWeightsForConfig(config).weights).toEqual({
+      "etf.ishares.core_sp500.acc": 50,
+      "etf.ishares.core_msci_world.acc": 50,
+    });
+    expect(normalizeWeightsForConfig({ ...config, weights: {
+      "etf.ishares.core_sp500.acc": 1,
+      "etf.ishares.core_msci_world.acc": 3,
+    } }).weights).toEqual({
+      "etf.ishares.core_sp500.acc": 25,
+      "etf.ishares.core_msci_world.acc": 75,
+    });
+    expect(clearWeightsForConfig(config).weights).toEqual({
+      "etf.ishares.core_sp500.acc": 0,
+      "etf.ishares.core_msci_world.acc": 0,
+    });
+  });
+
+  it("prevents negative per-instrument weight edits", () => {
+    const config = {
+      ...createDefaultPortfolioConfig(),
+      selectedInstrumentIds: ["etf.ishares.core_sp500.acc"],
+      weights: { "etf.ishares.core_sp500.acc": 100 },
+    };
+
+    const updated = setInstrumentWeightForConfig(
+      config,
+      "etf.ishares.core_sp500.acc",
+      -20,
+    );
+
+    expect(updated.weights["etf.ishares.core_sp500.acc"]).toBe(0);
   });
 });

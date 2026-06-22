@@ -1,4 +1,8 @@
-import { formatActualSource, formatDataSourceRange, formatDataSourceSummary } from "@/lib/data-source";
+import {
+  formatActualSource,
+  formatDataSourceRange,
+  formatDataSourceSummary,
+} from "@/lib/data-source";
 import type { DataSourceMetadata } from "@/lib/types";
 
 type DataSourcePanelProps = {
@@ -7,11 +11,9 @@ type DataSourcePanelProps = {
 
 export function DataSourcePanel({ dataSource }: DataSourcePanelProps) {
   const badgeClassName =
-    dataSource.actual_source === "demo"
-      ? "border-amber-200 bg-amber-50 text-amber-900"
-      : dataSource.actual_source === "cache"
-        ? "border-sky-200 bg-sky-50 text-sky-900"
-        : "border-emerald-200 bg-emerald-50 text-emerald-900";
+    dataSource.actual_source === "cache"
+      ? "border-sky-200 bg-sky-50 text-sky-900"
+      : "border-emerald-200 bg-emerald-50 text-emerald-900";
 
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-4 text-sm shadow-sm">
@@ -35,7 +37,7 @@ export function DataSourcePanel({ dataSource }: DataSourcePanelProps) {
           <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Provider
           </dt>
-          <dd>{dataSource.provider ?? "Internal demo"}</dd>
+          <dd>{dataSource.provider ?? "Unavailable"}</dd>
         </div>
         <div>
           <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -56,12 +58,57 @@ export function DataSourcePanel({ dataSource }: DataSourcePanelProps) {
           <dd>{dataSource.retrieved_at}</dd>
         </div>
       </dl>
+      <dl className="mt-4 grid gap-3 text-slate-600 sm:grid-cols-2 xl:grid-cols-4">
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Series semantics
+          </dt>
+          <dd>{dataSource.price_series_semantics}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Adjustment basis
+          </dt>
+          <dd>{dataSource.adjustment_basis}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Validation policy
+          </dt>
+          <dd>{dataSource.validation_policy}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Alignment
+          </dt>
+          <dd>{dataSource.alignment_policy ?? "Raw observations"}</dd>
+        </div>
+      </dl>
       {dataSource.warnings.length > 0 ? (
         <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-950">
           <p className="font-medium">Data warnings</p>
           <ul className="mt-2 list-disc space-y-1 pl-5">
             {dataSource.warnings.map((warning) => (
               <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {dataSource.instrument_mappings.length > 0 ? (
+        <div className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-3 text-slate-700">
+          <p className="font-medium text-slate-950">Instrument history support</p>
+          <p className="mt-1 text-xs leading-5 text-slate-500">
+            Current result source and instrument historical capability are separate.
+            These mappings identify the exact provider series used for this
+            historical simulation.
+          </p>
+          <ul className="mt-2 space-y-1 text-xs">
+            {dataSource.instrument_mappings.map((mapping) => (
+              <li key={mapping.instrument_id}>
+                <span className="font-medium">{mapping.instrument_id}</span> uses{" "}
+                {mapping.provider} {mapping.provider_symbol} ({mapping.currency ?? "currency unavailable"},{" "}
+                {mapping.series_type})
+              </li>
             ))}
           </ul>
         </div>

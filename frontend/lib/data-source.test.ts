@@ -16,26 +16,31 @@ const baseDataSource: DataSourceMetadata = {
   retrieved_at: "2026-06-21T12:00:00Z",
   requested_symbols: ["SPY", "QQQ"],
   returned_symbols: ["SPY", "QQQ"],
+  requested_instrument_ids: [],
+  returned_instrument_ids: [],
+  instrument_mappings: [],
   requested_start_date: "2020-01-01",
   requested_end_date: "2024-12-31",
   actual_start_date: "2020-01-02",
   actual_end_date: "2024-12-30",
+  price_series_semantics: "portfolio_aligned_adjusted_close",
+  adjustment_basis: "adjusted_close_when_available_else_close",
+  validation_policy: "real_market_data_v1",
+  alignment_policy: "forward_fill_after_first_real_observation_on_union_dates",
   warnings: [],
 };
 
 describe("data-source helpers", () => {
   it("formats request modes and actual sources", () => {
-    expect(formatRequestedMode("demo")).toBe("Demo data");
+    expect(formatRequestedMode("auto")).toBe("Auto real market data");
     expect(formatRequestedMode("live")).toBe("Live market data");
-    expect(formatRequestedMode("cache")).toBe("Saved market data only");
+    expect(formatRequestedMode("cache_only")).toBe("Saved market data only");
     expect(formatActualSource("cache")).toBe("Cached");
   });
 
   it("formats provenance summaries for each source", () => {
-    expect(formatDataSourceSummary({ ...baseDataSource, actual_source: "demo" }))
-      .toContain("Artificial");
     expect(formatDataSourceSummary({ ...baseDataSource, actual_source: "live" }))
-      .toContain("external provider");
+      .toContain("third-party provider");
     expect(formatDataSourceSummary(baseDataSource)).toContain("local application cache");
   });
 

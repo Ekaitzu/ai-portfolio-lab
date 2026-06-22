@@ -67,7 +67,101 @@ export const GLOSSARY: GlossaryEntry[] = [
     term: "ETF",
     definition:
       "An exchange-traded fund, a pooled investment that trades during market hours.",
-    relatedKeys: ["asset", "equity"],
+    relatedKeys: ["asset", "equity", "listing"],
+  },
+  {
+    key: "instrument",
+    term: "Instrument",
+    definition:
+      "A specific real product or reference asset identified separately from its exchange ticker.",
+    example:
+      "The same ETF share class can have one instrument identity and several exchange listings.",
+    relatedKeys: ["ISIN", "listing", "ticker"],
+  },
+  {
+    key: "index",
+    term: "Index",
+    definition:
+      "A rules-based market reference that many funds try to track. It is not itself the traded fund.",
+    relatedKeys: ["ETF", "tracking-difference"],
+  },
+  {
+    key: "ISIN",
+    term: "ISIN",
+    definition:
+      "A 12-character international security identifier used to distinguish a specific instrument or share class.",
+    example: "Investors often search broker platforms by ISIN to reduce ticker confusion.",
+    relatedKeys: ["instrument", "ticker"],
+  },
+  {
+    key: "ticker",
+    term: "Ticker",
+    definition:
+      "A short exchange symbol. Tickers can vary by listing, exchange, currency, or data provider.",
+    relatedKeys: ["ISIN", "listing"],
+  },
+  {
+    key: "listing",
+    term: "Market listing",
+    definition:
+      "One exchange venue where an instrument is traded, including ticker and trading currency.",
+    relatedKeys: ["instrument", "ticker", "currency"],
+  },
+  {
+    key: "currency",
+    term: "Currency",
+    definition:
+      "The currency used by a fund share class, a listing, or a historical price series. These can differ.",
+    relatedKeys: ["currency-hedging", "listing"],
+  },
+  {
+    key: "currency-hedging",
+    term: "Currency hedging",
+    definition:
+      "A fund feature that attempts to reduce currency exposure relative to a target currency, with limits and costs.",
+    relatedKeys: ["currency"],
+  },
+  {
+    key: "accumulating",
+    term: "Accumulating share class",
+    definition:
+      "A fund share class that reinvests income inside the fund rather than distributing it directly.",
+    relatedKeys: ["ETF"],
+  },
+  {
+    key: "distributing",
+    term: "Distributing share class",
+    definition:
+      "A fund share class that may pay income out to investors instead of automatically reinvesting it.",
+    relatedKeys: ["ETF"],
+  },
+  {
+    key: "replication",
+    term: "Replication method",
+    definition:
+      "How a fund attempts to track its index, such as physical holdings, sampling, or synthetic swap exposure.",
+    relatedKeys: ["index", "tracking-difference"],
+  },
+  {
+    key: "history-status",
+    term: "Historical-series status",
+    definition:
+      "Whether AI Portfolio Lab has an exact provider price series, only a proxy/reference, or no simulation-ready series.",
+    relatedKeys: ["instrument", "listing"],
+  },
+  {
+    key: "ongoing-charge",
+    term: "Ongoing charge",
+    definition:
+      "A product metadata field that may change over time. It is shown only with source context and is not used in v1.4 return calculations.",
+    relatedKeys: ["ETF", "tracking-difference"],
+  },
+  {
+    key: "tracking-difference",
+    term: "Tracking difference",
+    definition:
+      "The difference between fund performance and the index it aims to track. It is not modeled separately in v1.4.",
+    relatedKeys: ["index", "ongoing-charge"],
   },
   {
     key: "momentum",

@@ -21,7 +21,9 @@ export function PortfolioSummary({
     return asset ? asset.friendly_name : symbol;
   });
   const dataModeLabel =
-    settings.dataMode === "demo" ? "Demo data" : "Live or cached market data";
+    settings.dataMode === "cache_only"
+      ? "Saved real market data only"
+      : "Real market data";
 
   return (
     <SectionCard

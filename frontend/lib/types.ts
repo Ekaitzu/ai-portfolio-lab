@@ -1,12 +1,18 @@
 export type RebalanceFrequency = "none" | "monthly" | "quarterly" | "yearly";
-export type DataMode = "demo" | "live" | "cache";
-export type ActualDataSource = "demo" | "live" | "cache";
+export type DataMode = "auto" | "live" | "cache_only";
+export type ActualDataSource = "live" | "cache";
 export type ApiErrorCode =
   | "BAD_REQUEST"
   | "CACHE_MISS"
   | "CACHE_CORRUPT"
   | "PROVIDER_UNAVAILABLE"
   | "PROVIDER_DATA_UNUSABLE"
+  | "HISTORICAL_COVERAGE_UNAVAILABLE"
+  | "UNKNOWN_INSTRUMENT"
+  | "INSTRUMENT_HISTORY_UNAVAILABLE"
+  | "MIXED_IDENTIFIER_MODES"
+  | "INVALID_INSTRUMENT_WEIGHTS"
+  | "INVALID_AUXILIARY_INSTRUMENT"
   | "VALIDATION_ERROR"
   | "UNKNOWN_ERROR";
 
@@ -20,6 +26,7 @@ export type ApiErrorResponse = {
 export type AssetsResponse = {
   assets: string[];
   asset_details?: AssetInfo[];
+  asset_details_by_instrument?: InstrumentInfo[];
 };
 
 export type AssetInfo = {
@@ -33,8 +40,79 @@ export type AssetInfo = {
   risk_label: string;
 };
 
+export type InstrumentInfo = {
+  id: string;
+  exposure_id: string;
+  legal_name: string;
+  short_name: string;
+  isin: string | null;
+  vehicle_type: string;
+  provider_name: string;
+  domicile: string | null;
+  ucits: boolean | null;
+  base_currency: string | null;
+  share_class_currency: string | null;
+  income_policy: string | null;
+  replication_method: string | null;
+  currency_hedged: boolean | null;
+  ongoing_cost_percent: number | null;
+  inception_date: string | null;
+  official_product_url: string | null;
+  metadata_verified_at: string | null;
+  verification_status: string;
+  is_core_instrument: boolean;
+  core_classification: string;
+  available_for_portfolio: boolean;
+  available_as_benchmark: boolean;
+  available_as_defensive_asset: boolean;
+  exposure: {
+    id: string;
+    display_name: string;
+    short_description: string;
+    asset_class: string;
+    subcategory: string;
+    geographic_scope: string;
+    index_name: string | null;
+    is_core_exposure: boolean;
+  };
+  listings: InstrumentListing[];
+  historical_series: HistoricalSeriesInfo;
+};
+
+export type InstrumentListing = {
+  id: string;
+  exchange_name: string;
+  exchange_code: string | null;
+  ticker: string;
+  trading_currency: string;
+  data_provider: string;
+  data_provider_symbol: string;
+  is_preferred_data_listing: boolean;
+  listing_verified_at: string | null;
+  verification_status: string;
+  source_note: string | null;
+};
+
+export type HistoricalSeriesInfo = {
+  series_type: string;
+  data_provider: string | null;
+  provider_symbol: string | null;
+  exact_instrument_history: boolean;
+  proxy_explanation: string | null;
+  available_for_simulation: boolean;
+  price_basis: string | null;
+  verified_at: string | null;
+  verification_status: string;
+  verification_method: string | null;
+};
+
+export type InstrumentsResponse = {
+  instruments: InstrumentInfo[];
+};
+
 export type BacktestRequest = {
-  symbols: string[];
+  symbols?: string[];
+  instrument_ids?: string[];
   start_date: string;
   end_date: string;
   weights: Record<string, number>;
@@ -43,7 +121,8 @@ export type BacktestRequest = {
   monthly_withdrawal: number;
   rebalance_frequency: RebalanceFrequency;
   transaction_cost_rate: number;
-  benchmark_symbol: string | null;
+  benchmark_symbol?: string | null;
+  benchmark_instrument_id?: string | null;
   data_mode: DataMode;
 };
 
@@ -89,11 +168,29 @@ export type DataSourceMetadata = {
   retrieved_at: string;
   requested_symbols: string[];
   returned_symbols: string[];
+  requested_instrument_ids: string[];
+  returned_instrument_ids: string[];
+  instrument_mappings: InstrumentMapping[];
   requested_start_date: string;
   requested_end_date: string;
   actual_start_date: string | null;
   actual_end_date: string | null;
+  price_series_semantics: string;
+  adjustment_basis: string;
+  validation_policy: string;
+  alignment_policy: string | null;
   warnings: string[];
+};
+
+export type InstrumentMapping = {
+  instrument_id: string;
+  listing_id: string | null;
+  provider: string;
+  provider_symbol: string;
+  currency: string | null;
+  series_type: string;
+  price_series_semantics: string | null;
+  adjustment_basis: string | null;
 };
 
 export type BacktestResponse = {
@@ -179,7 +276,8 @@ export type StrategyParametersRequest = {
   trend_window: number;
   volatility_window: number;
   target_volatility: number;
-  cash_like_asset: string | null;
+  cash_like_asset?: string | null;
+  defensive_instrument_id?: string | null;
 };
 
 export type StrategyComparisonRequest = BacktestRequest & {

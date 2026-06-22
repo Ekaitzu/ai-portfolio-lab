@@ -6,7 +6,11 @@ from typing import Literal
 
 import pandas as pd
 
-from ai_portfolio_lab.domain import DEFAULT_ASSET_CATALOG
+from ai_portfolio_lab.domain import (
+    DEFAULT_ASSET_CATALOG,
+    EXPOSURE_BY_ID,
+    INSTRUMENTS,
+)
 
 ExposureGroup = Literal["asset_class", "region", "style"]
 
@@ -79,3 +83,33 @@ def _normalize_weights(weights: Mapping[str, float]) -> dict[str, float]:
 
 def _unknown_metadata() -> AssetMetadata:
     return AssetMetadata(asset_class="unknown", region="unknown", style="unknown")
+
+
+def _risk_asset_class(asset_class: str) -> str:
+    if asset_class == "fixed_income" or asset_class == "cash_like":
+        return "bonds"
+    if asset_class == "real_asset":
+        return "real asset"
+    if asset_class == "cryptoasset":
+        return "crypto"
+    return asset_class
+
+
+def _risk_region(region: str) -> str:
+    return "US" if region == "United States" else region.lower()
+
+
+DEFAULT_ASSET_METADATA.update(
+    {
+        instrument.id: AssetMetadata(
+            asset_class=_risk_asset_class(
+                EXPOSURE_BY_ID[instrument.exposure_id].asset_class
+            ),
+            region=_risk_region(
+                EXPOSURE_BY_ID[instrument.exposure_id].geographic_scope
+            ),
+            style=EXPOSURE_BY_ID[instrument.exposure_id].subcategory,
+        )
+        for instrument in INSTRUMENTS
+    }
+)

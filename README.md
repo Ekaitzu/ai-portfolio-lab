@@ -3,10 +3,10 @@
 AI Portfolio Lab is an educational portfolio laboratory for historical
 simulation, risk review, and strategy comparison.
 
-Version 1.3 adds explicit demo, live historical, and saved-cache data modes with
-data-source provenance. It does not change financial calculations, strategy
-logic, risk formulas, add machine learning, provide recommendations, connect to
-brokers, or automate trading.
+Version 1.4 adds a structured real-instrument catalog and instrument-ID
+analytics mode while preserving legacy symbol compatibility. It does not change
+financial calculations, strategy logic, risk formulas, add machine learning,
+provide recommendations, connect to brokers, or automate trading.
 
 ## Primary Web App
 
@@ -32,6 +32,7 @@ frontend/ + backend/api/
 The web app includes:
 
 - `/backtest` for Build & Simulate;
+- `/instruments` for the real-instrument catalog;
 - `/risk` for Understand Risk;
 - `/strategies` for Compare Approaches;
 - `/methodology` for Learn.
@@ -39,9 +40,10 @@ The web app includes:
 Portfolio settings are shared across these pages in local browser storage under
 the versioned key `ai-portfolio-lab:portfolio-config`.
 
-Demo data is the default for deterministic offline flows. It is artificial and
-not real market history. Live historical data uses the existing yfinance-backed
-loader and the local application market-data cache.
+`auto` real-data mode is the default. Production analytics require validated
+real market observations from the configured third-party provider or a verified
+local cache. Demo, synthetic, proxy, similar-asset, or fabricated histories are
+not accepted by production API request schemas.
 
 ## Market Data Cache
 
@@ -55,9 +57,27 @@ setx AI_PORTFOLIO_LAB_CACHE_DIR "D:\AI-Portfolio-Lab-Cache"
 This setting only controls AI Portfolio Lab market-data files. It is separate
 from `UV_CACHE_DIR`, npm cache, and other tool caches.
 
-Live mode reuses historical closed-range cache entries and refreshes recent
-cache entries after 24 hours. Saved-cache mode uses valid matching cache entries
-regardless of age and never contacts the provider.
+Auto/live mode reuses historical closed-range cache entries and refreshes recent
+cache entries after 24 hours. `cache_only` mode uses valid matching cache
+entries regardless of age and never contacts the provider.
+
+Cache sidecars must prove exact instrument/listing identity, provider,
+currency, price-series semantics, adjustment basis, actual date coverage, and
+validation policy. Older cache entries without that provenance are invalidated
+or bypassed and must be regenerated from the provider.
+
+## Instrument Catalog
+
+The primary web app can browse real instruments with stable instrument IDs,
+ISINs, exposure labels, preferred listings, and historical-series status.
+Instrument-mode analytics resolve provider symbols internally and return stable
+instrument IDs in portfolio-facing labels. Reference-only and proxy catalog
+entries are informational only and cannot be selected for simulations,
+benchmarks, or defensive strategy sleeves.
+
+Catalog metadata is educational and approximate. Search at your broker using
+the ISIN; availability, minimum investment, and fees vary by broker and country.
+See `docs/instrument_catalog_sources.md` for verification layers and limits.
 
 ## Setup
 
@@ -83,7 +103,7 @@ npm run build
 ## Legacy Streamlit UI
 
 Streamlit remains available as a legacy UI during the web migration. It is not
-removed in v1.3.
+removed in v1.4.
 
 ```bash
 uv run streamlit run app/streamlit_app.py

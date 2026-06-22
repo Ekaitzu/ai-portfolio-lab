@@ -146,8 +146,20 @@ export default function MethodologyPage() {
       >
         <div id="simulation-assumptions" className="scroll-mt-24">
           <ul className="list-disc space-y-2 pl-5 text-sm leading-6 text-slate-600">
-            <li>Demo mode uses deterministic artificial prices for offline learning.</li>
-            <li>Live or cached market data remains an explicit user choice.</li>
+            <li>
+              Production simulations require validated real market observations
+              from the configured third-party provider or a verified local cache.
+            </li>
+            <li>
+              Auto mode uses validated cache entries when they exactly match the
+              request, otherwise it requests missing real observations from the
+              provider.
+            </li>
+            <li>
+              Forward filling is used only as a portfolio-alignment operation
+              after the first real observation; it is not represented as an
+              actual market observation.
+            </li>
             <li>Portfolio simulations use close-price execution and fractional shares.</li>
             <li>
               Contributions and withdrawals are external cash flows and are excluded

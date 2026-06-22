@@ -22,12 +22,17 @@
   asset labels, clearer workflow navigation, and basic/advanced controls.
 - **1.2 Financial Education And Explainability:** typed frontend education
   catalog, contextual explanations, fixed diagrams, and richer Learn hub.
-- **1.3 Live Data And Cache Integration:** explicit demo, live historical, and
-  saved-cache data modes with shared backend provenance metadata.
+- **1.3 Live Data And Cache Integration:** live historical and saved-cache data
+  modes with shared backend provenance metadata.
+- **1.4 Real Asset Universe And Instrument Catalog:** typed real-instrument
+  catalog, `/api/instruments`, `/instruments`, stable instrument-ID analytics,
+  and legacy symbol compatibility.
+- **Current data policy:** production analytics are real-market-data-only. The
+  default `auto` mode uses verified cache or provider observations and fails
+  with typed errors when complete real data is unavailable.
 
 ## Later Candidates
 
-- Sample-data workflows and richer local demos.
 - OpenAPI-generated frontend types.
 - More production-oriented deployment planning.
 - ML research only after the baseline analysis layer remains stable and well

@@ -4,9 +4,14 @@ import type { Dispatch, SetStateAction } from "react";
 
 import { usePortfolioContext } from "@/components/providers/portfolio-provider";
 import {
+  addInstrumentToConfig,
   buildBacktestRequest,
   calculateWeightTotal,
-  createEqualWeights,
+  clearWeightsForConfig,
+  normalizeWeightsForConfig,
+  removeInstrumentFromConfig,
+  setEqualWeightsForConfig,
+  setInstrumentWeightForConfig,
   weightsAreValid,
   type PortfolioConfig,
 } from "@/lib/portfolio-state";
@@ -23,7 +28,10 @@ function resolveUpdate<T>(current: T, update: SetStateAction<T>): T {
 export function usePortfolioSettings() {
   const context = usePortfolioContext();
   const config = context.config;
-  const weightTotal = calculateWeightTotal(config.selectedSymbols, config.weights);
+  const weightTotal = calculateWeightTotal(
+    config.selectedInstrumentIds,
+    config.weights,
+  );
 
   function updateField<K extends keyof PortfolioConfig>(
     field: K,
@@ -41,22 +49,19 @@ export function usePortfolioSettings() {
 
   function toggleSymbol(symbol: string): void {
     context.updateConfig((current) => {
-      const nextSymbols = current.selectedSymbols.includes(symbol)
-        ? current.selectedSymbols.filter((selected) => selected !== symbol)
-        : [...current.selectedSymbols, symbol];
-      const finalSymbols = nextSymbols.length > 0 ? nextSymbols : [];
-      return {
-        ...current,
-        selectedSymbols: finalSymbols,
-        weights: createEqualWeights(finalSymbols),
-      };
+      return current.selectedInstrumentIds.includes(symbol)
+        ? removeInstrumentFromConfig(current, symbol)
+        : addInstrumentToConfig(current, symbol);
     });
   }
 
   return {
+    config,
     availableAssets: context.availableAssets,
     assetDetails: context.assetDetails,
-    selectedSymbols: config.selectedSymbols,
+    instrumentDetails: context.instrumentDetails,
+    selectedSymbols: config.selectedInstrumentIds,
+    selectedInstrumentIds: config.selectedInstrumentIds,
     weights: config.weights,
     startDate: config.startDate,
     endDate: config.endDate,
@@ -65,15 +70,18 @@ export function usePortfolioSettings() {
     monthlyWithdrawal: config.monthlyWithdrawal,
     rebalanceFrequency: config.rebalanceFrequency,
     transactionCostPercent: config.transactionCostPercent,
-    benchmarkSymbol: config.benchmarkSymbol,
+    benchmarkSymbol: config.benchmarkInstrumentId,
+    benchmarkInstrumentId: config.benchmarkInstrumentId,
+    defensiveInstrumentId: config.defensiveInstrumentId,
     dataMode: config.dataMode,
     settingsError: context.settingsError,
     restorationNotice: context.restorationNotice,
     isHydrated: context.hydrated,
     fingerprint: context.fingerprint,
     weightTotal,
-    weightsAreValid: weightsAreValid(config.selectedSymbols, config.weights),
+    weightsAreValid: weightsAreValid(config.selectedInstrumentIds, config.weights),
     getAssetInfo: context.getAssetInfo,
+    getInstrumentInfo: context.getInstrumentInfo,
     dismissRestorationNotice: context.dismissRestorationNotice,
     resetConfig: context.resetConfig,
     setWeights,
@@ -87,9 +95,26 @@ export function usePortfolioSettings() {
       updateField("rebalanceFrequency", value),
     setTransactionCostPercent: (value: number) =>
       updateField("transactionCostPercent", value),
-    setBenchmarkSymbol: (value: string) => updateField("benchmarkSymbol", value),
+    setBenchmarkSymbol: (value: string) => updateField("benchmarkInstrumentId", value),
+    setBenchmarkInstrumentId: (value: string) =>
+      updateField("benchmarkInstrumentId", value),
+    setDefensiveInstrumentId: (value: string) =>
+      updateField("defensiveInstrumentId", value),
     setDataMode: (value: DataMode) => updateField("dataMode", value),
     setSettingsError: () => undefined,
+    addInstrument: (instrumentId: string) =>
+      context.updateConfig((current) => addInstrumentToConfig(current, instrumentId)),
+    removeInstrument: (instrumentId: string) =>
+      context.updateConfig((current) => removeInstrumentFromConfig(current, instrumentId)),
+    setInstrumentWeight: (instrumentId: string, weight: number) =>
+      context.updateConfig((current) =>
+        setInstrumentWeightForConfig(current, instrumentId, weight),
+      ),
+    setEqualWeights: () =>
+      context.updateConfig((current) => setEqualWeightsForConfig(current)),
+    normalizeWeightsTo100: () =>
+      context.updateConfig((current) => normalizeWeightsForConfig(current)),
+    clearWeights: () => context.updateConfig((current) => clearWeightsForConfig(current)),
     toggleSymbol,
     buildRequest: () => buildBacktestRequest(config),
   };

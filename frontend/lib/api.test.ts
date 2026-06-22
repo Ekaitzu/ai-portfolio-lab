@@ -18,7 +18,7 @@ const request: BacktestRequest = {
   rebalance_frequency: "none",
   transaction_cost_rate: 0,
   benchmark_symbol: "SPY",
-  data_mode: "cache",
+  data_mode: "cache_only",
 };
 
 describe("API client errors", () => {
@@ -60,8 +60,14 @@ describe("API client errors", () => {
       code: "VALIDATION_ERROR",
       message: "Validation error",
     });
+    const coverageError = new ApiClientError({
+      status: 422,
+      code: "HISTORICAL_COVERAGE_UNAVAILABLE",
+      message: "Historical coverage unavailable.",
+    });
 
     expect(isRecoverableDataSourceError(cacheError)).toBe(true);
+    expect(isRecoverableDataSourceError(coverageError)).toBe(true);
     expect(isRecoverableDataSourceError(validationError)).toBe(false);
   });
 });

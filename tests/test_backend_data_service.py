@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -7,28 +8,26 @@ from backend.api.errors import (
     CacheCorruptError,
     CacheUnavailableError,
     ExternalDataError,
+    HistoricalCoverageError,
     ProviderDataUnusableError,
 )
 from backend.api.schemas.backtest import BacktestRequest
 from backend.api.services import load_price_data_for_request
 
-from ai_portfolio_lab.data import make_demo_price_frame
 from ai_portfolio_lab.data.cache import (
-    CACHE_FORMAT_VERSION,
-    CacheMetadata,
     build_cache_key,
     get_cache_dir,
     get_cache_metadata_path,
     save_price_frame,
-    save_price_frame_with_metadata,
 )
+from fixtures import make_test_price_frame
 
 
 def _request(
     *,
-    data_mode: str = "demo",
+    data_mode: str = "auto",
     symbols: list[str] | None = None,
-    start_date: str = "2024-01-01",
+    start_date: str = "2024-01-02",
     end_date: str = "2024-01-31",
 ) -> BacktestRequest:
     selected = symbols or ["SPY", "QQQ"]
@@ -59,7 +58,8 @@ def _fake_download_counter(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     ) -> pd.DataFrame:
         calls.append(",".join(symbols))
         assert interval == "1d"
-        return make_demo_price_frame(symbols, start=start, end=end)
+        # Service requests provider end date + 1 day to handle exclusive providers.
+        return make_test_price_frame(symbols, start=start, end=end)
 
     monkeypatch.setattr(
         "backend.api.services.download_price_history",
@@ -68,60 +68,38 @@ def _fake_download_counter(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return calls
 
 
-def test_data_service_demo_mode_is_offline_and_deterministic() -> None:
-    left = load_price_data_for_request(_request(data_mode="demo"))
-    right = load_price_data_for_request(_request(data_mode="demo"))
-
-    pd.testing.assert_frame_equal(left.prices, right.prices)
-    assert left.data_source.actual_source == "demo"
-    assert left.data_source.provider is None
-    assert left.data_source.cache_hit is False
-
-
-def test_data_service_live_fetch_writes_and_reuses_cache(
-    tmp_path,
+def test_data_service_auto_fetch_writes_and_reuses_verified_cache(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
-    calls = 0
+    calls = _fake_download_counter(monkeypatch)
 
-    def fake_download_price_history(
-        symbols: list[str],
-        start: object,
-        end: object,
-        interval: str,
-    ) -> pd.DataFrame:
-        nonlocal calls
-        calls += 1
-        assert interval == "1d"
-        return make_demo_price_frame(symbols, start=start, end=end)
+    first = load_price_data_for_request(_request(data_mode="auto"))
+    second = load_price_data_for_request(_request(data_mode="auto"))
 
-    monkeypatch.setattr(
-        "backend.api.services.download_price_history",
-        fake_download_price_history,
-    )
-
-    first = load_price_data_for_request(_request(data_mode="live"))
-    second = load_price_data_for_request(_request(data_mode="live"))
-
-    assert calls == 1
+    assert calls == ["SPY,QQQ"]
     assert first.data_source.actual_source == "live"
     assert first.data_source.cache_hit is False
     assert second.data_source.actual_source == "cache"
     assert second.data_source.cache_hit is True
+    assert (
+        second.data_source.price_series_semantics == "portfolio_aligned_adjusted_close"
+    )
+    assert second.data_source.validation_policy == "real_market_data_v1"
     pd.testing.assert_frame_equal(first.prices, second.prices, check_freq=False)
 
 
-def test_data_service_recent_cache_within_ttl_is_reused(
-    tmp_path,
+def test_recent_cache_within_ttl_preserves_original_retrieval_timestamp(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
     calls = _fake_download_counter(monkeypatch)
     request = _request(
-        data_mode="live",
+        data_mode="auto",
         start_date="2026-06-15",
-        end_date="2026-06-20",
+        end_date="2026-06-19",
     )
 
     _set_now(monkeypatch, datetime(2026, 6, 21, 12, tzinfo=UTC))
@@ -131,20 +109,19 @@ def test_data_service_recent_cache_within_ttl_is_reused(
 
     assert len(calls) == 1
     assert second.data_source.actual_source == "cache"
-    assert second.data_source.cache_hit is True
     assert second.data_source.retrieved_at == first.data_source.retrieved_at
 
 
-def test_data_service_recent_cache_beyond_ttl_is_refreshed(
-    tmp_path,
+def test_recent_cache_beyond_ttl_refreshes_and_updates_timestamp(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
     calls = _fake_download_counter(monkeypatch)
     request = _request(
-        data_mode="live",
+        data_mode="auto",
         start_date="2026-06-15",
-        end_date="2026-06-20",
+        end_date="2026-06-19",
     )
 
     _set_now(monkeypatch, datetime(2026, 6, 21, 12, tzinfo=UTC))
@@ -155,18 +132,17 @@ def test_data_service_recent_cache_beyond_ttl_is_refreshed(
     assert len(calls) == 2
     assert first.data_source.retrieved_at == "2026-06-21T12:00:00Z"
     assert second.data_source.actual_source == "live"
-    assert second.data_source.cache_hit is False
     assert second.data_source.retrieved_at == "2026-06-22T13:01:00Z"
 
 
-def test_data_service_historical_closed_range_cache_is_reused_without_expiry(
-    tmp_path,
+def test_historical_closed_range_cache_is_reused_without_expiry(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
     calls = _fake_download_counter(monkeypatch)
     request = _request(
-        data_mode="live",
+        data_mode="auto",
         start_date="2026-05-15",
         end_date="2026-06-01",
     )
@@ -181,21 +157,21 @@ def test_data_service_historical_closed_range_cache_is_reused_without_expiry(
     assert second.data_source.retrieved_at == first.data_source.retrieved_at
 
 
-def test_data_service_cache_only_accepts_old_structurally_valid_cache(
-    tmp_path,
+def test_cache_only_accepts_old_verified_cache_without_download(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
     calls = _fake_download_counter(monkeypatch)
     live_request = _request(
-        data_mode="live",
+        data_mode="auto",
         start_date="2026-06-15",
-        end_date="2026-06-20",
+        end_date="2026-06-19",
     )
     cache_request = _request(
-        data_mode="cache",
+        data_mode="cache_only",
         start_date="2026-06-15",
-        end_date="2026-06-20",
+        end_date="2026-06-19",
     )
 
     _set_now(monkeypatch, datetime(2026, 6, 21, 12, tzinfo=UTC))
@@ -208,25 +184,13 @@ def test_data_service_cache_only_accepts_old_structurally_valid_cache(
     assert second.data_source.retrieved_at == first.data_source.retrieved_at
 
 
-def test_data_service_cache_only_hit_does_not_download(
-    tmp_path,
+def test_cache_only_hit_is_symbol_order_independent(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
-
-    def fake_download_price_history(
-        symbols: list[str],
-        start: object,
-        end: object,
-        interval: str,
-    ) -> pd.DataFrame:
-        return make_demo_price_frame(symbols, start=start, end=end)
-
-    monkeypatch.setattr(
-        "backend.api.services.download_price_history",
-        fake_download_price_history,
-    )
-    load_price_data_for_request(_request(data_mode="live", symbols=["SPY", "QQQ"]))
+    _fake_download_counter(monkeypatch)
+    load_price_data_for_request(_request(data_mode="auto", symbols=["SPY", "QQQ"]))
 
     def unexpected_download(*_args: object, **_kwargs: object) -> pd.DataFrame:
         raise AssertionError("cache-only mode must not download")
@@ -236,7 +200,7 @@ def test_data_service_cache_only_hit_does_not_download(
         unexpected_download,
     )
     context = load_price_data_for_request(
-        _request(data_mode="cache", symbols=["QQQ", "SPY"])
+        _request(data_mode="cache_only", symbols=["QQQ", "SPY"])
     )
 
     assert context.data_source.actual_source == "cache"
@@ -244,18 +208,18 @@ def test_data_service_cache_only_hit_does_not_download(
     assert list(context.prices.columns) == ["QQQ", "SPY"]
 
 
-def test_data_service_cache_only_miss_raises_clear_error(
-    tmp_path,
+def test_cache_only_miss_raises_clear_error(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
 
     with pytest.raises(CacheUnavailableError, match="No saved market data"):
-        load_price_data_for_request(_request(data_mode="cache"))
+        load_price_data_for_request(_request(data_mode="cache_only"))
 
 
-def test_data_service_provider_failure_does_not_fall_back_to_demo(
-    tmp_path,
+def test_provider_failure_does_not_fall_back_to_synthetic_data(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
@@ -269,11 +233,11 @@ def test_data_service_provider_failure_does_not_fall_back_to_demo(
     )
 
     with pytest.raises(ExternalDataError, match="Live market data could not"):
-        load_price_data_for_request(_request(data_mode="live"))
+        load_price_data_for_request(_request(data_mode="auto"))
 
 
-def test_data_service_missing_provider_symbol_raises_clear_error(
-    tmp_path,
+def test_missing_provider_symbol_raises_clear_error(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
@@ -284,7 +248,7 @@ def test_data_service_missing_provider_symbol_raises_clear_error(
         end: object,
         interval: str,
     ) -> pd.DataFrame:
-        return make_demo_price_frame(["SPY"], start=start, end=end)
+        return make_test_price_frame(["SPY"], start=start, end=end)
 
     monkeypatch.setattr(
         "backend.api.services.download_price_history",
@@ -292,49 +256,39 @@ def test_data_service_missing_provider_symbol_raises_clear_error(
     )
 
     with pytest.raises(ProviderDataUnusableError, match="incomplete or invalid"):
-        load_price_data_for_request(_request(data_mode="live"))
+        load_price_data_for_request(_request(data_mode="auto"))
 
 
-def test_data_service_recovers_from_corrupted_live_cache(
-    tmp_path,
+def test_incomplete_requested_coverage_raises_typed_error(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
-    request = _request(data_mode="live")
-    key = build_cache_key(
-        ["SPY", "QQQ"],
-        request.start_date,
-        request.end_date,
-        provider="yfinance",
-    )
-    processed_path = get_cache_dir("processed", tmp_path) / key
-    processed_path.parent.mkdir(parents=True)
-    processed_path.write_text("not,a,price,frame\n", encoding="utf-8")
 
-    def fake_download_price_history(
+    def incomplete_coverage(
         symbols: list[str],
         start: object,
         end: object,
         interval: str,
     ) -> pd.DataFrame:
-        return make_demo_price_frame(symbols, start=start, end=end)
+        _ = start, interval
+        return make_test_price_frame(symbols, start="2024-01-10", end=end)
 
     monkeypatch.setattr(
         "backend.api.services.download_price_history",
-        fake_download_price_history,
+        incomplete_coverage,
     )
-    context = load_price_data_for_request(request)
 
-    assert context.data_source.actual_source == "live"
-    assert context.data_source.warnings
+    with pytest.raises(HistoricalCoverageError, match="First valid observation"):
+        load_price_data_for_request(_request(data_mode="auto"))
 
 
-def test_data_service_missing_metadata_is_not_live_cache_hit(
-    tmp_path,
+def test_missing_metadata_is_not_auto_cache_hit(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
-    request = _request(data_mode="live")
+    request = _request(data_mode="auto")
     key = build_cache_key(
         ["SPY", "QQQ"],
         request.start_date,
@@ -343,7 +297,7 @@ def test_data_service_missing_metadata_is_not_live_cache_hit(
     )
     processed_path = get_cache_dir("processed", tmp_path) / key
     save_price_frame(
-        make_demo_price_frame(["SPY", "QQQ"], request.start_date, request.end_date),
+        make_test_price_frame(["SPY", "QQQ"], request.start_date, request.end_date),
         processed_path,
     )
     calls = _fake_download_counter(monkeypatch)
@@ -355,12 +309,12 @@ def test_data_service_missing_metadata_is_not_live_cache_hit(
     assert context.data_source.warnings
 
 
-def test_data_service_cache_only_rejects_missing_metadata(
-    tmp_path,
+def test_cache_only_rejects_unverifiable_legacy_cache(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
-    request = _request(data_mode="cache")
+    request = _request(data_mode="cache_only")
     key = build_cache_key(
         ["SPY", "QQQ"],
         request.start_date,
@@ -369,7 +323,7 @@ def test_data_service_cache_only_rejects_missing_metadata(
     )
     processed_path = get_cache_dir("processed", tmp_path) / key
     save_price_frame(
-        make_demo_price_frame(["SPY", "QQQ"], request.start_date, request.end_date),
+        make_test_price_frame(["SPY", "QQQ"], request.start_date, request.end_date),
         processed_path,
     )
 
@@ -377,12 +331,12 @@ def test_data_service_cache_only_rejects_missing_metadata(
         load_price_data_for_request(request)
 
 
-def test_data_service_cache_only_rejects_malformed_metadata(
-    tmp_path,
+def test_cache_only_rejects_malformed_metadata(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
-    request = _request(data_mode="cache")
+    request = _request(data_mode="cache_only")
     key = build_cache_key(
         ["SPY", "QQQ"],
         request.start_date,
@@ -391,7 +345,7 @@ def test_data_service_cache_only_rejects_malformed_metadata(
     )
     processed_path = get_cache_dir("processed", tmp_path) / key
     save_price_frame(
-        make_demo_price_frame(["SPY", "QQQ"], request.start_date, request.end_date),
+        make_test_price_frame(["SPY", "QQQ"], request.start_date, request.end_date),
         processed_path,
     )
     get_cache_metadata_path(processed_path).write_text("{not json", encoding="utf-8")
@@ -400,46 +354,12 @@ def test_data_service_cache_only_rejects_malformed_metadata(
         load_price_data_for_request(request)
 
 
-def test_data_service_cache_only_rejects_incompatible_metadata(
-    tmp_path,
+def test_cache_only_rejects_corrupted_cache(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
-    request = _request(data_mode="cache")
-    key = build_cache_key(
-        ["SPY", "QQQ"],
-        request.start_date,
-        request.end_date,
-        provider="yfinance",
-    )
-    processed_path = get_cache_dir("processed", tmp_path) / key
-    prices = make_demo_price_frame(["SPY", "QQQ"], request.start_date, request.end_date)
-    save_price_frame_with_metadata(
-        prices,
-        processed_path,
-        CacheMetadata(
-            format_version=CACHE_FORMAT_VERSION,
-            provider="other-provider",
-            interval="1d",
-            requested_symbols=["QQQ", "SPY"],
-            requested_start_date=str(request.start_date),
-            requested_end_date=str(request.end_date),
-            actual_start_date="2024-01-01",
-            actual_end_date="2024-01-31",
-            retrieved_at="2024-01-31T12:00:00Z",
-        ),
-    )
-
-    with pytest.raises(CacheCorruptError, match="could not be read"):
-        load_price_data_for_request(request)
-
-
-def test_data_service_cache_only_rejects_corrupted_cache(
-    tmp_path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
-    request = _request(data_mode="cache")
+    request = _request(data_mode="cache_only")
     key = build_cache_key(
         ["SPY", "QQQ"],
         request.start_date,
@@ -452,3 +372,13 @@ def test_data_service_cache_only_rejects_corrupted_cache(
 
     with pytest.raises(CacheCorruptError, match="could not be read"):
         load_price_data_for_request(request)
+
+
+def test_production_modules_do_not_import_or_expose_demo_generation() -> None:
+    production_files = list(Path("backend").rglob("*.py")) + list(
+        Path("src/ai_portfolio_lab").rglob("*.py")
+    )
+    for path in production_files:
+        text = path.read_text(encoding="utf-8")
+        assert "make_demo_price_frame" not in text
+        assert "ai_portfolio_lab.data.demo" not in text

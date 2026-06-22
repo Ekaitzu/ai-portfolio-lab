@@ -29,6 +29,13 @@ class ProviderDataUnusableError(ApiDomainError):
     code = "PROVIDER_DATA_UNUSABLE"
 
 
+class HistoricalCoverageError(ApiDomainError):
+    """Raised when real observations do not cover the requested date range."""
+
+    status_code = 422
+    code = "HISTORICAL_COVERAGE_UNAVAILABLE"
+
+
 class CacheUnavailableError(ApiDomainError):
     """Raised when cache-only data is unavailable."""
 
@@ -41,6 +48,41 @@ class CacheCorruptError(ApiDomainError):
 
     status_code = 409
     code = "CACHE_CORRUPT"
+
+
+class UnknownInstrumentError(ApiDomainError):
+    """Raised when an instrument ID is not in the catalog."""
+
+    status_code = 404
+    code = "UNKNOWN_INSTRUMENT"
+
+
+class InstrumentHistoryUnavailableError(ApiDomainError):
+    """Raised when an instrument cannot be simulated in v1.4."""
+
+    status_code = 400
+    code = "INSTRUMENT_HISTORY_UNAVAILABLE"
+
+
+class MixedIdentifierModesError(ApiDomainError):
+    """Raised when a request mixes legacy symbols and instrument IDs."""
+
+    status_code = 400
+    code = "MIXED_IDENTIFIER_MODES"
+
+
+class InvalidInstrumentWeightsError(ApiDomainError):
+    """Raised when weights do not match the selected identifier mode."""
+
+    status_code = 400
+    code = "INVALID_INSTRUMENT_WEIGHTS"
+
+
+class InvalidAuxiliaryInstrumentError(ApiDomainError):
+    """Raised when benchmark or defensive IDs do not match identifier mode."""
+
+    status_code = 400
+    code = "INVALID_AUXILIARY_INSTRUMENT"
 
 
 KNOWN_DOMAIN_ERRORS = (ApiDomainError, DataValidationError, KeyError, ValueError)

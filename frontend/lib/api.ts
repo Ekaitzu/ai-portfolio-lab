@@ -4,6 +4,8 @@ import type {
   BacktestResponse,
   ApiErrorCode,
   ApiErrorResponse,
+  InstrumentInfo,
+  InstrumentsResponse,
   RiskRequest,
   RiskResponse,
   StrategyComparisonRequest,
@@ -18,6 +20,7 @@ const RECOVERABLE_DATA_SOURCE_ERROR_CODES = new Set<ApiErrorCode>([
   "CACHE_CORRUPT",
   "PROVIDER_UNAVAILABLE",
   "PROVIDER_DATA_UNUSABLE",
+  "HISTORICAL_COVERAGE_UNAVAILABLE",
 ]);
 
 export class ApiClientError extends Error {
@@ -123,7 +126,13 @@ function readApiErrorCode(value: unknown): ApiErrorCode {
     value === "CACHE_MISS" ||
     value === "CACHE_CORRUPT" ||
     value === "PROVIDER_UNAVAILABLE" ||
-    value === "PROVIDER_DATA_UNUSABLE"
+    value === "PROVIDER_DATA_UNUSABLE" ||
+    value === "HISTORICAL_COVERAGE_UNAVAILABLE" ||
+    value === "UNKNOWN_INSTRUMENT" ||
+    value === "INSTRUMENT_HISTORY_UNAVAILABLE" ||
+    value === "MIXED_IDENTIFIER_MODES" ||
+    value === "INVALID_INSTRUMENT_WEIGHTS" ||
+    value === "INVALID_AUXILIARY_INSTRUMENT"
   ) {
     return value;
   }
@@ -132,6 +141,17 @@ function readApiErrorCode(value: unknown): ApiErrorCode {
 
 export function getAssets(): Promise<AssetsResponse> {
   return requestJson<AssetsResponse>("/assets");
+}
+
+export function getInstruments(params?: URLSearchParams): Promise<InstrumentsResponse> {
+  const query = params && params.toString() ? `?${params.toString()}` : "";
+  return requestJson<InstrumentsResponse>(`/instruments${query}`);
+}
+
+export function getInstrument(instrumentId: string): Promise<InstrumentInfo> {
+  return requestJson<InstrumentInfo>(
+    `/instruments/${encodeURIComponent(instrumentId)}`,
+  );
 }
 
 export function runBacktest(request: BacktestRequest): Promise<BacktestResponse> {

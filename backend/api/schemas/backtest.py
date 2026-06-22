@@ -6,14 +6,14 @@ from typing import Self
 from pydantic import Field, field_validator, model_validator
 
 from ai_portfolio_lab.backtesting import RebalanceFrequency
-from ai_portfolio_lab.domain import DEFAULT_ASSET_CATALOG
 from backend.api.schemas.common import ApiModel, DataMode, DataSourceResponse
 
 
 class BacktestRequest(ApiModel):
     """Request body for a historical simulation."""
 
-    symbols: list[str] = Field(min_length=1)
+    symbols: list[str] | None = None
+    instrument_ids: list[str] | None = None
     start_date: date
     end_date: date
     weights: dict[str, float] = Field(min_length=1)
@@ -23,17 +23,36 @@ class BacktestRequest(ApiModel):
     rebalance_frequency: RebalanceFrequency = "none"
     transaction_cost_rate: float = Field(default=0.0, ge=0)
     benchmark_symbol: str | None = None
-    data_mode: DataMode = "demo"
+    benchmark_instrument_id: str | None = None
+    data_mode: DataMode = "auto"
 
     @field_validator("symbols")
     @classmethod
-    def normalize_symbols(cls, symbols: list[str]) -> list[str]:
+    def normalize_symbols(cls, symbols: list[str] | None) -> list[str] | None:
         """Trim symbols and require uniqueness."""
+        if symbols is None:
+            return None
         normalized = [symbol.strip() for symbol in symbols if symbol.strip()]
-        if not normalized:
-            raise ValueError("At least one symbol is required.")
         if len(set(normalized)) != len(normalized):
             raise ValueError("Symbols must be unique.")
+        return normalized
+
+    @field_validator("instrument_ids")
+    @classmethod
+    def normalize_instrument_ids(
+        cls,
+        instrument_ids: list[str] | None,
+    ) -> list[str] | None:
+        """Trim instrument IDs and require uniqueness."""
+        if instrument_ids is None:
+            return None
+        normalized = [
+            instrument_id.strip()
+            for instrument_id in instrument_ids
+            if instrument_id.strip()
+        ]
+        if len(set(normalized)) != len(normalized):
+            raise ValueError("Instrument IDs must be unique.")
         return normalized
 
     @field_validator("weights")
@@ -63,20 +82,23 @@ class BacktestRequest(ApiModel):
         normalized = benchmark_symbol.strip()
         return normalized or None
 
+    @field_validator("benchmark_instrument_id")
+    @classmethod
+    def normalize_benchmark_instrument(
+        cls,
+        benchmark_instrument_id: str | None,
+    ) -> str | None:
+        """Trim optional benchmark instrument ID."""
+        if benchmark_instrument_id is None:
+            return None
+        normalized = benchmark_instrument_id.strip()
+        return normalized or None
+
     @model_validator(mode="after")
     def validate_cross_fields(self) -> Self:
         """Validate relationships between fields."""
         if self.start_date >= self.end_date:
             raise ValueError("start_date must be before end_date.")
-        if set(self.weights) != set(self.symbols):
-            raise ValueError(
-                "Weights must be provided for exactly the selected symbols."
-            )
-        if (
-            self.benchmark_symbol is not None
-            and self.benchmark_symbol not in DEFAULT_ASSET_CATALOG
-        ):
-            raise ValueError("benchmark_symbol must be one of the supported assets.")
         return self
 
 

@@ -6,6 +6,17 @@ from typing import cast
 import pandas as pd
 
 from ai_portfolio_lab.backtesting import BacktestResult
+from ai_portfolio_lab.domain import (
+    EXPOSURE_BY_ID,
+    LISTING_BY_ID,
+    LISTINGS_BY_INSTRUMENT_ID,
+    ExposureDefinition,
+    HistoricalSeriesDefinition,
+    InstrumentDefinition,
+    InstrumentResolution,
+    MarketListing,
+    get_historical_series,
+)
 from ai_portfolio_lab.risk import DrawdownPeriod
 from ai_portfolio_lab.strategies import StrategyComparisonResult
 from backend.api.schemas.backtest import (
@@ -16,7 +27,17 @@ from backend.api.schemas.backtest import (
     TransactionPoint,
     WeightPoint,
 )
-from backend.api.schemas.common import DataMode, DataSourceResponse
+from backend.api.schemas.common import (
+    DataMode,
+    DataSourceResponse,
+    HistoricalSeriesResponse,
+    InstrumentInfoResponse,
+    InstrumentListingResponse,
+    InstrumentMappingResponse,
+)
+from backend.api.schemas.common import (
+    ExposureResponse as CatalogExposureResponse,
+)
 from backend.api.schemas.risk import (
     ConcentrationResponse,
     DrawdownPeriodResponse,
@@ -76,11 +97,130 @@ def data_source_to_response(data_source: DataSourceMetadata) -> DataSourceRespon
         retrieved_at=data_source.retrieved_at,
         requested_symbols=data_source.requested_symbols,
         returned_symbols=data_source.returned_symbols,
+        requested_instrument_ids=data_source.requested_instrument_ids,
+        returned_instrument_ids=data_source.returned_instrument_ids,
+        instrument_mappings=[
+            instrument_mapping_to_response(mapping)
+            for mapping in data_source.instrument_mappings
+        ],
         requested_start_date=data_source.requested_start_date,
         requested_end_date=data_source.requested_end_date,
         actual_start_date=data_source.actual_start_date,
         actual_end_date=data_source.actual_end_date,
+        price_series_semantics=data_source.price_series_semantics,
+        adjustment_basis=data_source.adjustment_basis,
+        validation_policy=data_source.validation_policy,
+        alignment_policy=data_source.alignment_policy,
         warnings=data_source.warnings,
+    )
+
+
+def instrument_to_response(
+    instrument: InstrumentDefinition,
+) -> InstrumentInfoResponse:
+    """Serialize a catalog instrument for public API responses."""
+    exposure = EXPOSURE_BY_ID[instrument.exposure_id]
+    series = get_historical_series(instrument.id)
+    return InstrumentInfoResponse(
+        id=instrument.id,
+        exposure_id=instrument.exposure_id,
+        legal_name=instrument.legal_name,
+        short_name=instrument.short_name,
+        isin=instrument.isin,
+        vehicle_type=instrument.vehicle_type,
+        provider_name=instrument.provider_name,
+        domicile=instrument.domicile,
+        ucits=instrument.ucits,
+        base_currency=instrument.base_currency,
+        share_class_currency=instrument.share_class_currency,
+        income_policy=instrument.income_policy,
+        replication_method=instrument.replication_method,
+        currency_hedged=instrument.currency_hedged,
+        ongoing_cost_percent=instrument.ongoing_cost_percent,
+        inception_date=_date_or_none(instrument.inception_date),
+        official_product_url=instrument.official_product_url,
+        metadata_verified_at=_date_or_none(instrument.metadata_verified_at),
+        verification_status=instrument.verification_status,
+        is_core_instrument=instrument.is_core_instrument,
+        core_classification=instrument.core_classification,
+        available_for_portfolio=instrument.available_for_portfolio,
+        available_as_benchmark=instrument.available_as_benchmark,
+        available_as_defensive_asset=instrument.available_as_defensive_asset,
+        exposure=exposure_to_catalog_response(exposure),
+        listings=[
+            listing_to_response(listing)
+            for listing in LISTINGS_BY_INSTRUMENT_ID[instrument.id]
+        ],
+        historical_series=historical_series_to_response(series),
+    )
+
+
+def exposure_to_catalog_response(
+    exposure: ExposureDefinition,
+) -> CatalogExposureResponse:
+    """Serialize catalog exposure metadata."""
+    return CatalogExposureResponse(
+        id=exposure.id,
+        display_name=exposure.display_name,
+        short_description=exposure.short_description,
+        asset_class=exposure.asset_class,
+        subcategory=exposure.subcategory,
+        geographic_scope=exposure.geographic_scope,
+        index_name=exposure.index_name,
+        is_core_exposure=exposure.is_core_exposure,
+    )
+
+
+def listing_to_response(listing: MarketListing) -> InstrumentListingResponse:
+    """Serialize listing metadata."""
+    return InstrumentListingResponse(
+        id=listing.id,
+        exchange_name=listing.exchange_name,
+        exchange_code=listing.exchange_code,
+        ticker=listing.ticker,
+        trading_currency=listing.trading_currency,
+        data_provider=listing.data_provider,
+        data_provider_symbol=listing.data_provider_symbol,
+        is_preferred_data_listing=listing.is_preferred_data_listing,
+        listing_verified_at=_date_or_none(listing.listing_verified_at),
+        verification_status=listing.verification_status,
+        source_note=listing.source_note,
+    )
+
+
+def historical_series_to_response(
+    series: HistoricalSeriesDefinition,
+) -> HistoricalSeriesResponse:
+    """Serialize historical-series metadata."""
+    return HistoricalSeriesResponse(
+        series_type=series.series_type,
+        data_provider=series.data_provider,
+        provider_symbol=series.provider_symbol,
+        exact_instrument_history=series.exact_instrument_history,
+        proxy_explanation=series.proxy_explanation,
+        available_for_simulation=series.available_for_simulation,
+        price_basis=series.price_basis,
+        verified_at=_date_or_none(series.verified_at),
+        verification_status=series.verification_status,
+        verification_method=series.verification_method,
+    )
+
+
+def instrument_mapping_to_response(
+    mapping: InstrumentResolution,
+) -> InstrumentMappingResponse:
+    """Serialize provider mapping used by instrument-mode analytics."""
+    listing = LISTING_BY_ID.get(mapping.listing_id or "")
+    series = get_historical_series(mapping.instrument_id)
+    return InstrumentMappingResponse(
+        instrument_id=mapping.instrument_id,
+        listing_id=mapping.listing_id,
+        provider=mapping.provider,
+        provider_symbol=mapping.provider_symbol,
+        currency=None if listing is None else listing.trading_currency,
+        series_type=mapping.series_type,
+        price_series_semantics="adjusted_close_real_market_observations",
+        adjustment_basis=series.price_basis,
     )
 
 
@@ -324,6 +464,10 @@ def _drawdown_from_returns(returns: pd.Series) -> pd.Series:
 
 def _date_to_string(value: object) -> str:
     return pd.Timestamp(str(value)).strftime("%Y-%m-%d")
+
+
+def _date_or_none(value: object | None) -> str | None:
+    return None if value is None else _date_to_string(value)
 
 
 def _finite_float(value: object) -> float:

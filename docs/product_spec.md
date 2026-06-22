@@ -13,15 +13,21 @@ with clear assumptions and no recommendation language.
 
 - Configure example assets, target weights, dates, capital, cash flows,
   transaction costs, and benchmarks.
-- Run deterministic historical simulations through the existing Python engine.
+- Run historical simulations through the existing Python engine using validated
+  real market observations.
 - Review key metrics, portfolio value, annual returns, realized weights, and
   transactions.
 - Review risk views: drawdown, worst periods, rolling risk, stress scenarios,
   exposure, and concentration.
 - Compare simple educational strategy rules generated without lookahead.
-- Use deterministic artificial demo data by default in the web app.
-- Use live historical data with local caching or saved cache-only data when
-  explicitly selected.
+- Use `auto` real-data mode by default: verified matching cache first, then the
+  configured third-party provider, then a typed error if complete real data
+  cannot be obtained.
+- Use saved cache-only data when explicitly selected; it never contacts the
+  provider and never fabricates data.
+- Browse a real-instrument catalog with ISINs, listings, exposure labels, and
+  historical-series availability.
+- Run analytics by stable instrument IDs when exact history is available.
 - Read contextual explanations for displayed metrics, risk views, strategy
   rules, advanced settings, and glossary terms.
 
@@ -33,6 +39,20 @@ taxes, leverage, shorting, or advanced execution modeling.
 
 ## Version 1.3
 
-Version 1.3 adds data-source selection for deterministic demo data, live
-historical provider data with cache, and saved cache-only data. API responses
-include provenance metadata without changing numerical result meaning.
+Version 1.3 adds live historical provider data, metadata-backed local caching,
+and deterministic cache freshness. API responses include provenance metadata
+without changing numerical result meaning.
+
+## Version 1.4
+
+Version 1.4 adds a verified educational instrument catalog, `/api/instruments`,
+the `/instruments` web page, and instrument-mode analytics. Proxy and
+reference-only instruments are browsable only and cannot be silently simulated.
+
+## Current Data Policy
+
+Production analytics are real-market-data-only. Demo, synthetic, proxy,
+similar-asset, or fabricated histories are not accepted by API request schemas
+and cannot be enabled by hidden request values. When requested coverage is not
+available for a required portfolio, benchmark, or defensive series, the API
+returns a typed error instead of shortening the simulation period.

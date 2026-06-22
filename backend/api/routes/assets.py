@@ -2,8 +2,14 @@
 
 from fastapi import APIRouter
 
-from ai_portfolio_lab.domain import DEFAULT_ASSETS, get_default_asset_infos
+from ai_portfolio_lab.domain import (
+    DEFAULT_ASSETS,
+    DEFAULT_PORTFOLIO_INSTRUMENT_IDS,
+    INSTRUMENT_BY_ID,
+    get_default_asset_infos,
+)
 from backend.api.schemas.common import AssetInfoResponse, AssetsResponse
+from backend.api.serializers import instrument_to_response
 
 router = APIRouter(tags=["assets"])
 
@@ -25,5 +31,9 @@ def get_assets() -> AssetsResponse:
                 risk_label=asset.risk_label,
             )
             for asset in get_default_asset_infos()
+        ],
+        asset_details_by_instrument=[
+            instrument_to_response(INSTRUMENT_BY_ID[instrument_id])
+            for instrument_id in DEFAULT_PORTFOLIO_INSTRUMENT_IDS
         ],
     )

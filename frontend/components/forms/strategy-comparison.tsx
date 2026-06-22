@@ -82,6 +82,10 @@ export function StrategyComparison() {
   const needsDefensiveHolding = selectedStrategies.some((strategyType) =>
     cashRequired.has(strategyType),
   );
+  const defensiveOptions = settings.selectedInstrumentIds.filter(
+    (instrumentId) =>
+      settings.getInstrumentInfo(instrumentId)?.available_as_defensive_asset,
+  );
 
   function toggleStrategy(strategyType: StrategyType): void {
     setSelectedStrategies((current) =>
@@ -104,7 +108,7 @@ export function StrategyComparison() {
     }
     if (
       cashLikeAsset !== "None" &&
-      !settings.selectedSymbols.includes(cashLikeAsset)
+      !defensiveOptions.includes(cashLikeAsset)
     ) {
       setError(
         new Error("The defensive holding must be part of the saved portfolio."),
@@ -138,8 +142,8 @@ export function StrategyComparison() {
     }
   }
 
-  function handleUseDemoData(): void {
-    settings.setDataMode("demo");
+  function handleUseSavedDataOnly(): void {
+    settings.setDataMode("cache_only");
     setError(null);
     setResult(null);
   }
@@ -155,7 +159,7 @@ export function StrategyComparison() {
       trend_window: trendWindow,
       volatility_window: volatilityWindow,
       target_volatility: targetVolatilityPercent / 100,
-      cash_like_asset: cashLikeAsset === "None" ? null : cashLikeAsset,
+      defensive_instrument_id: cashLikeAsset === "None" ? null : cashLikeAsset,
     };
   }
 
@@ -233,7 +237,7 @@ export function StrategyComparison() {
                         onChange={(event) => setCashLikeAsset(event.target.value)}
                       >
                         <option value="None">None</option>
-                        {settings.selectedSymbols.map((symbol) => (
+                        {defensiveOptions.map((symbol) => (
                           <option key={symbol} value={symbol}>
                             {settings.getAssetInfo(symbol)?.friendly_name ?? symbol} (
                             {symbol})
@@ -332,7 +336,7 @@ export function StrategyComparison() {
             title="Approach comparison could not run"
             description={error.message}
             action={
-              settings.dataMode !== "demo" && isRecoverableDataSourceError(error) ? (
+              isRecoverableDataSourceError(error) ? (
                 <div className="flex flex-wrap gap-2">
                   <button
                     className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
@@ -340,17 +344,19 @@ export function StrategyComparison() {
                     onClick={handleSubmit}
                     type="button"
                   >
-                    {settings.dataMode === "live"
-                      ? "Retry live data"
-                      : "Retry saved data"}
+                    {settings.dataMode === "cache_only"
+                      ? "Retry saved data"
+                      : "Retry real market data"}
                   </button>
-                  <button
-                    className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
-                    onClick={handleUseDemoData}
-                    type="button"
-                  >
-                    Use demo data instead
-                  </button>
+                  {settings.dataMode !== "cache_only" ? (
+                    <button
+                      className="rounded-md border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-950 shadow-sm"
+                      onClick={handleUseSavedDataOnly}
+                      type="button"
+                    >
+                      Use saved market data only
+                    </button>
+                  ) : null}
                 </div>
               ) : undefined
             }

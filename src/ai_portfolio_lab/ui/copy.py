@@ -14,9 +14,9 @@ EDUCATIONAL_DISCLAIMER = (
     "Educational portfolio laboratory only. This application is not financial "
     "advice and does not provide recommendations or trading instructions."
 )
-DEMO_DATA_WARNING = (
-    "Demo data is active. Prices are artificial, not real market history, and "
-    "outputs are only for app demonstration."
+REAL_DATA_ONLY_NOTE = (
+    "Historical simulations require validated real market observations from the "
+    "configured provider or a verified local cache."
 )
 SIMPLIFIED_EXECUTION_NOTE = (
     "Historical simulations use simplified close-price execution, fractional "

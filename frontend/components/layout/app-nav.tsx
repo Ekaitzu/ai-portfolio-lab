@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 const navItems = [
   { href: "/", label: "Home" },
   { href: "/backtest", label: "Build & Simulate" },
+  { href: "/instruments", label: "Instruments" },
   { href: "/risk", label: "Understand Risk" },
   { href: "/strategies", label: "Compare Approaches" },
   { href: "/methodology", label: "Learn" },

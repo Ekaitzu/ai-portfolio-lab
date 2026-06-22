@@ -6,12 +6,27 @@ import type {
 } from "@/lib/types";
 
 export const PORTFOLIO_STORAGE_KEY = "ai-portfolio-lab:portfolio-config";
-export const PORTFOLIO_SCHEMA_VERSION = 1;
+export const PORTFOLIO_SCHEMA_VERSION = 2;
 
-export const DEFAULT_SYMBOLS = ["SPY", "QQQ", "GLD", "TLT"];
+export const LEGACY_SYMBOL_TO_INSTRUMENT_ID: Record<string, string> = {
+  SPY: "legacy.us_sp500.spy",
+  QQQ: "legacy.us_nasdaq100.qqq",
+  GLD: "legacy.gold.gld",
+  TLT: "legacy.us_treasury_long.tlt",
+  SHY: "legacy.us_treasury_short.shy",
+  "BTC-USD": "crypto.bitcoin",
+  "ETH-USD": "crypto.ethereum",
+};
+
+export const DEFAULT_INSTRUMENT_IDS = [
+  "etf.vanguard.ftse_all_world.acc",
+  "etf.ishares.core_msci_world.acc",
+  "etf.ishares.core_sp500.acc",
+  "etf.ishares.global_aggregate_bond_eur_hedged.acc",
+];
 
 export type PortfolioConfig = {
-  selectedSymbols: string[];
+  selectedInstrumentIds: string[];
   weights: Record<string, number>;
   startDate: string;
   endDate: string;
@@ -20,8 +35,9 @@ export type PortfolioConfig = {
   monthlyWithdrawal: number;
   transactionCostPercent: number;
   rebalanceFrequency: RebalanceFrequency;
-  benchmarkSymbol: string;
+  benchmarkInstrumentId: string;
   dataMode: DataMode;
+  defensiveInstrumentId: string;
 };
 
 export type PersistedPortfolioConfig = PortfolioConfig & {
@@ -46,81 +62,91 @@ export type ConfiguredResult<T> = {
 
 export const FALLBACK_ASSET_DETAILS: AssetInfo[] = [
   {
-    symbol: "SPY",
-    friendly_name: "Large US companies",
+    symbol: "etf.vanguard.ftse_all_world.acc",
+    friendly_name: "Vanguard FTSE All-World UCITS ETF",
     asset_class: "equity",
-    region: "US",
-    style: "broad market",
-    purpose: "US equities",
-    description: "Tracks a broad group of large American companies.",
-    risk_label: "Approximate risk: market-like stock swings",
-  },
-  {
-    symbol: "QQQ",
-    friendly_name: "US technology and growth companies",
-    asset_class: "equity",
-    region: "US",
-    style: "technology",
-    purpose: "growth equities",
-    description: "Tracks many large technology-oriented US companies.",
-    risk_label: "Approximate risk: higher stock swings",
-  },
-  {
-    symbol: "GLD",
-    friendly_name: "Gold",
-    asset_class: "gold",
     region: "global",
-    style: "commodity",
-    purpose: "precious metal exposure",
-    description: "Tracks gold prices through an exchange-traded fund.",
-    risk_label: "Approximate risk: commodity price swings",
+    style: "core global equity",
+    purpose: "global equity exposure",
+    description: "Broad developed and emerging-market equity ETF.",
+    risk_label: "Approximate risk: global stock-market swings",
   },
   {
-    symbol: "TLT",
-    friendly_name: "Long-term US government bonds",
-    asset_class: "bonds",
-    region: "US",
-    style: "long duration",
-    purpose: "longer-term bond exposure",
-    description: "Tracks long-maturity US Treasury bonds.",
-    risk_label: "Approximate risk: sensitive to interest-rate changes",
+    symbol: "etf.ishares.core_msci_world.acc",
+    friendly_name: "iShares Core MSCI World UCITS ETF",
+    asset_class: "equity",
+    region: "developed markets",
+    style: "core global equity",
+    purpose: "developed-market equity exposure",
+    description: "Broad developed-market equity ETF.",
+    risk_label: "Approximate risk: global stock-market swings",
   },
   {
-    symbol: "SHY",
-    friendly_name: "Short-term US government bonds",
-    asset_class: "bonds",
+    symbol: "etf.ishares.core_sp500.acc",
+    friendly_name: "iShares Core S&P 500 UCITS ETF",
+    asset_class: "equity",
     region: "US",
+    style: "US large cap",
+    purpose: "US equity exposure",
+    description: "S&P 500 UCITS ETF share class.",
+    risk_label: "Approximate risk: US stock-market swings",
+  },
+  {
+    symbol: "etf.ishares.global_aggregate_bond_eur_hedged.acc",
+    friendly_name: "iShares Core Global Aggregate Bond EUR Hedged",
+    asset_class: "bonds",
+    region: "global",
+    style: "EUR-hedged aggregate bonds",
+    purpose: "bond diversification",
+    description: "Global aggregate bond ETF hedged to EUR.",
+    risk_label: "Approximate risk: interest-rate and credit risk",
+  },
+  {
+    symbol: "etf.ishares.euro_govt_1_3yr.dist",
+    friendly_name: "iShares EUR Govt Bond 1-3yr UCITS ETF",
+    asset_class: "bonds",
+    region: "Eurozone",
     style: "short duration",
     purpose: "defensive bond exposure",
-    description: "Tracks short-maturity US Treasury bonds.",
+    description: "Short-duration Eurozone government bond ETF.",
     risk_label: "Approximate risk: lower bond price swings",
   },
   {
-    symbol: "BTC-USD",
+    symbol: "etc.ishares.physical_gold",
+    friendly_name: "iShares Physical Gold ETC",
+    asset_class: "real asset",
+    region: "global",
+    style: "gold",
+    purpose: "precious metal exposure",
+    description: "Exchange-traded commodity backed by physical gold.",
+    risk_label: "Approximate risk: gold and currency price swings",
+  },
+  {
+    symbol: "crypto.bitcoin",
     friendly_name: "Bitcoin",
     asset_class: "crypto",
     region: "global",
     style: "bitcoin",
     purpose: "crypto exposure",
-    description: "Tracks the US dollar price of Bitcoin.",
+    description: "Bitcoin reference series in US dollars.",
     risk_label: "Approximate risk: very high price swings",
   },
   {
-    symbol: "ETH-USD",
+    symbol: "crypto.ethereum",
     friendly_name: "Ethereum",
     asset_class: "crypto",
     region: "global",
     style: "ethereum",
     purpose: "crypto exposure",
-    description: "Tracks the US dollar price of Ethereum.",
+    description: "Ethereum reference series in US dollars.",
     risk_label: "Approximate risk: very high price swings",
   },
 ];
 
 export function createDefaultPortfolioConfig(): PortfolioConfig {
   return {
-    selectedSymbols: [...DEFAULT_SYMBOLS],
-    weights: createEqualWeights(DEFAULT_SYMBOLS),
+    selectedInstrumentIds: [...DEFAULT_INSTRUMENT_IDS],
+    weights: createEqualWeights(DEFAULT_INSTRUMENT_IDS),
     startDate: "2020-01-01",
     endDate: "2024-12-31",
     initialCapital: 10000,
@@ -128,8 +154,9 @@ export function createDefaultPortfolioConfig(): PortfolioConfig {
     monthlyWithdrawal: 0,
     transactionCostPercent: 0,
     rebalanceFrequency: "none",
-    benchmarkSymbol: "None",
-    dataMode: "demo",
+    benchmarkInstrumentId: "None",
+    dataMode: "auto",
+    defensiveInstrumentId: "None",
   };
 }
 
@@ -144,7 +171,7 @@ export function createPersistedPortfolioConfig(
 
 export function parsePersistedPortfolioConfig(
   rawValue: string | null,
-  supportedSymbols = fallbackSupportedSymbols(),
+  supportedInstrumentIds = fallbackSupportedInstrumentIds(),
 ): PortfolioParseResult {
   if (rawValue === null) {
     return { config: createDefaultPortfolioConfig(), repaired: false, notice: null };
@@ -152,10 +179,20 @@ export function parsePersistedPortfolioConfig(
 
   try {
     const value = JSON.parse(rawValue) as unknown;
-    if (!isRecord(value) || value.schemaVersion !== PORTFOLIO_SCHEMA_VERSION) {
+    if (!isRecord(value)) {
       return repairedDefaults();
     }
-    return repairPortfolioConfig(value, supportedSymbols);
+    if (value.schemaVersion === 1) {
+      return repairPortfolioConfig(
+        migrateV1ToV2(value),
+        supportedInstrumentIds,
+        "Saved portfolio settings were migrated to the instrument catalog.",
+      );
+    }
+    if (value.schemaVersion !== PORTFOLIO_SCHEMA_VERSION) {
+      return repairedDefaults();
+    }
+    return repairPortfolioConfig(value, supportedInstrumentIds);
   } catch {
     return repairedDefaults();
   }
@@ -163,47 +200,75 @@ export function parsePersistedPortfolioConfig(
 
 export function repairPortfolioConfig(
   value: unknown,
-  supportedSymbols = fallbackSupportedSymbols(),
+  supportedInstrumentIds = fallbackSupportedInstrumentIds(),
+  noticeOverride: string | null = null,
 ): PortfolioParseResult {
   const defaults = createDefaultPortfolioConfig();
   const source = isRecord(value) ? value : {};
-  const supported = new Set(supportedSymbols);
+  const supported = new Set(supportedInstrumentIds);
   let repaired = false;
 
-  const selectedSymbols = readStringArray(source.selectedSymbols).filter((symbol) =>
-    supported.has(symbol),
+  const selectedInstrumentIds = readStringArray(source.selectedInstrumentIds).filter(
+    (instrumentId) => supported.has(instrumentId),
   );
-  if (selectedSymbols.length !== readStringArray(source.selectedSymbols).length) {
+  if (
+    selectedInstrumentIds.length !==
+    readStringArray(source.selectedInstrumentIds).length
+  ) {
     repaired = true;
   }
 
-  const finalSymbols = selectedSymbols.length > 0 ? selectedSymbols : defaults.selectedSymbols;
-  if (selectedSymbols.length === 0) {
+  const finalInstrumentIds =
+    selectedInstrumentIds.length > 0
+      ? selectedInstrumentIds
+      : defaults.selectedInstrumentIds;
+  if (selectedInstrumentIds.length === 0) {
     repaired = true;
   }
 
   const weightsInputInvalid = !isRecord(source.weights);
-  const weights = readWeights(source.weights, finalSymbols);
-  const weightTotal = calculateWeightTotal(finalSymbols, weights);
+  const weights = readWeights(source.weights, finalInstrumentIds);
+  const weightTotal = calculateWeightTotal(finalInstrumentIds, weights);
   const weightsNeedRepair =
-    finalSymbols.some((symbol) => (weights[symbol] ?? -1) < 0) ||
+    finalInstrumentIds.some((instrumentId) => (weights[instrumentId] ?? -1) < 0) ||
     Math.abs(weightTotal - 100) > 0.0001;
   const finalWeights = weightsNeedRepair
-    ? createEqualWeights(finalSymbols)
-    : Object.fromEntries(finalSymbols.map((symbol) => [symbol, weights[symbol] ?? 0]));
+    ? createEqualWeights(finalInstrumentIds)
+    : Object.fromEntries(
+        finalInstrumentIds.map((instrumentId) => [
+          instrumentId,
+          weights[instrumentId] ?? 0,
+        ]),
+      );
   repaired = repaired || weightsNeedRepair || weightsInputInvalid;
 
-  const benchmarkSymbol = readString(source.benchmarkSymbol, defaults.benchmarkSymbol);
+  const benchmarkInstrumentId = readString(
+    source.benchmarkInstrumentId,
+    defaults.benchmarkInstrumentId,
+  );
   const finalBenchmark =
-    benchmarkSymbol === "None" || supported.has(benchmarkSymbol)
-      ? benchmarkSymbol
+    benchmarkInstrumentId === "None" || supported.has(benchmarkInstrumentId)
+      ? benchmarkInstrumentId
       : "None";
-  if (finalBenchmark !== benchmarkSymbol) {
+  if (finalBenchmark !== benchmarkInstrumentId) {
+    repaired = true;
+  }
+
+  const defensiveInstrumentId = readString(
+    source.defensiveInstrumentId,
+    defaults.defensiveInstrumentId,
+  );
+  const finalDefensive =
+    defensiveInstrumentId === "None" ||
+    finalInstrumentIds.includes(defensiveInstrumentId)
+      ? defensiveInstrumentId
+      : "None";
+  if (finalDefensive !== defensiveInstrumentId) {
     repaired = true;
   }
 
   const config: PortfolioConfig = {
-    selectedSymbols: finalSymbols,
+    selectedInstrumentIds: finalInstrumentIds,
     weights: finalWeights,
     startDate: readIsoDate(source.startDate, defaults.startDate),
     endDate: readIsoDate(source.endDate, defaults.endDate),
@@ -224,8 +289,9 @@ export function repairPortfolioConfig(
       source.rebalanceFrequency,
       defaults.rebalanceFrequency,
     ),
-    benchmarkSymbol: finalBenchmark,
+    benchmarkInstrumentId: finalBenchmark,
     dataMode: readDataMode(source.dataMode, defaults.dataMode),
+    defensiveInstrumentId: finalDefensive,
   };
 
   repaired =
@@ -241,8 +307,50 @@ export function repairPortfolioConfig(
 
   return {
     config,
-    repaired,
-    notice: repaired ? "Some saved portfolio settings were reset because they were no longer valid." : null,
+    repaired: repaired || noticeOverride !== null,
+    notice:
+      noticeOverride ??
+      (repaired
+        ? "Some saved portfolio settings were reset because they were no longer valid."
+        : null),
+  };
+}
+
+export function migrateV1ToV2(value: Record<string, unknown>): Record<string, unknown> {
+  const selectedSymbols = readStringArray(value.selectedSymbols);
+  const selectedInstrumentIds = selectedSymbols
+    .map((symbol) => LEGACY_SYMBOL_TO_INSTRUMENT_ID[symbol])
+    .filter((instrumentId): instrumentId is string => typeof instrumentId === "string");
+  const sourceWeights = isRecord(value.weights) ? value.weights : {};
+  const weights = Object.fromEntries(
+    selectedSymbols
+      .map((symbol) => [LEGACY_SYMBOL_TO_INSTRUMENT_ID[symbol], sourceWeights[symbol]])
+      .filter(
+        (entry): entry is [string, unknown] =>
+          typeof entry[0] === "string" && typeof entry[1] === "number",
+      ),
+  );
+  const benchmarkSymbol = readString(value.benchmarkSymbol, "None");
+  const benchmarkInstrumentId =
+    benchmarkSymbol === "None"
+      ? "None"
+      : (LEGACY_SYMBOL_TO_INSTRUMENT_ID[benchmarkSymbol] ?? "None");
+  const defensiveSymbol =
+    readString(value.defensiveInstrumentId, "None") !== "None"
+      ? readString(value.defensiveInstrumentId, "None")
+      : readString(value.cashLikeAsset, "None");
+  const defensiveInstrumentId =
+    defensiveSymbol === "None"
+      ? "None"
+      : (LEGACY_SYMBOL_TO_INSTRUMENT_ID[defensiveSymbol] ?? "None");
+
+  return {
+    ...value,
+    schemaVersion: PORTFOLIO_SCHEMA_VERSION,
+    selectedInstrumentIds,
+    weights,
+    benchmarkInstrumentId,
+    defensiveInstrumentId,
   };
 }
 
@@ -252,30 +360,123 @@ export function createEqualWeights(symbols: string[]): Record<string, number> {
 }
 
 export function calculateWeightTotal(
-  selectedSymbols: string[],
+  selectedInstrumentIds: string[],
   weights: Record<string, number>,
 ): number {
-  return selectedSymbols.reduce((total, symbol) => total + (weights[symbol] ?? 0), 0);
+  return selectedInstrumentIds.reduce(
+    (total, instrumentId) => total + (weights[instrumentId] ?? 0),
+    0,
+  );
 }
 
 export function weightsAreValid(
-  selectedSymbols: string[],
+  selectedInstrumentIds: string[],
   weights: Record<string, number>,
 ): boolean {
-  if (selectedSymbols.length === 0) {
+  if (selectedInstrumentIds.length === 0) {
     return false;
   }
-  if (selectedSymbols.some((symbol) => (weights[symbol] ?? -1) < 0)) {
+  if (selectedInstrumentIds.some((instrumentId) => (weights[instrumentId] ?? -1) < 0)) {
     return false;
   }
-  return Math.abs(calculateWeightTotal(selectedSymbols, weights) - 100) <= 0.0001;
+  return Math.abs(calculateWeightTotal(selectedInstrumentIds, weights) - 100) <= 0.0001;
+}
+
+export function addInstrumentToConfig(
+  config: PortfolioConfig,
+  instrumentId: string,
+): PortfolioConfig {
+  if (config.selectedInstrumentIds.includes(instrumentId)) {
+    return config;
+  }
+  const selectedInstrumentIds = [...config.selectedInstrumentIds, instrumentId];
+  return {
+    ...config,
+    selectedInstrumentIds,
+    weights: {
+      ...pickSelectedWeights(config.selectedInstrumentIds, config.weights),
+      [instrumentId]: 0,
+    },
+  };
+}
+
+export function removeInstrumentFromConfig(
+  config: PortfolioConfig,
+  instrumentId: string,
+): PortfolioConfig {
+  const selectedInstrumentIds = config.selectedInstrumentIds.filter(
+    (selected) => selected !== instrumentId,
+  );
+  return {
+    ...config,
+    selectedInstrumentIds,
+    weights: pickSelectedWeights(selectedInstrumentIds, config.weights),
+    defensiveInstrumentId:
+      config.defensiveInstrumentId === instrumentId
+        ? "None"
+        : config.defensiveInstrumentId,
+  };
+}
+
+export function setEqualWeightsForConfig(config: PortfolioConfig): PortfolioConfig {
+  return {
+    ...config,
+    weights: createEqualWeights(config.selectedInstrumentIds),
+  };
+}
+
+export function normalizeWeightsForConfig(config: PortfolioConfig): PortfolioConfig {
+  const selectedInstrumentIds = config.selectedInstrumentIds;
+  const positiveWeights = selectedInstrumentIds.map((instrumentId) =>
+    Math.max(0, config.weights[instrumentId] ?? 0),
+  );
+  const total = positiveWeights.reduce((sum, weight) => sum + weight, 0);
+  if (total <= 0) {
+    return config;
+  }
+
+  return {
+    ...config,
+    weights: Object.fromEntries(
+      selectedInstrumentIds.map((instrumentId, index) => [
+        instrumentId,
+        (positiveWeights[index] / total) * 100,
+      ]),
+    ),
+  };
+}
+
+export function clearWeightsForConfig(config: PortfolioConfig): PortfolioConfig {
+  return {
+    ...config,
+    weights: Object.fromEntries(
+      config.selectedInstrumentIds.map((instrumentId) => [instrumentId, 0]),
+    ),
+  };
+}
+
+export function setInstrumentWeightForConfig(
+  config: PortfolioConfig,
+  instrumentId: string,
+  weight: number,
+): PortfolioConfig {
+  if (!config.selectedInstrumentIds.includes(instrumentId)) {
+    return config;
+  }
+  return {
+    ...config,
+    weights: {
+      ...pickSelectedWeights(config.selectedInstrumentIds, config.weights),
+      [instrumentId]: Number.isFinite(weight) ? Math.max(0, weight) : 0,
+    },
+  };
 }
 
 export function buildBacktestRequest(config: PortfolioConfig): BuildRequestResult {
-  if (config.selectedSymbols.length === 0) {
+  if (config.selectedInstrumentIds.length === 0) {
     return { request: null, error: "Choose at least one asset." };
   }
-  if (!weightsAreValid(config.selectedSymbols, config.weights)) {
+  if (!weightsAreValid(config.selectedInstrumentIds, config.weights)) {
     return {
       request: null,
       error: "Weights must total 100% before running a simulation.",
@@ -290,13 +491,13 @@ export function buildBacktestRequest(config: PortfolioConfig): BuildRequestResul
 
   return {
     request: {
-      symbols: config.selectedSymbols,
+      instrument_ids: config.selectedInstrumentIds,
       start_date: config.startDate,
       end_date: config.endDate,
       weights: Object.fromEntries(
-        config.selectedSymbols.map((symbol) => [
-          symbol,
-          (config.weights[symbol] ?? 0) / 100,
+        config.selectedInstrumentIds.map((instrumentId) => [
+          instrumentId,
+          (config.weights[instrumentId] ?? 0) / 100,
         ]),
       ),
       initial_capital: config.initialCapital,
@@ -304,8 +505,8 @@ export function buildBacktestRequest(config: PortfolioConfig): BuildRequestResul
       monthly_withdrawal: config.monthlyWithdrawal,
       rebalance_frequency: config.rebalanceFrequency,
       transaction_cost_rate: config.transactionCostPercent / 100,
-      benchmark_symbol:
-        config.benchmarkSymbol === "None" ? null : config.benchmarkSymbol,
+      benchmark_instrument_id:
+        config.benchmarkInstrumentId === "None" ? null : config.benchmarkInstrumentId,
       data_mode: config.dataMode,
     },
     error: null,
@@ -314,7 +515,7 @@ export function buildBacktestRequest(config: PortfolioConfig): BuildRequestResul
 
 export function createConfigFingerprint(config: PortfolioConfig): string {
   const normalized = {
-    selectedSymbols: [...config.selectedSymbols].sort(),
+    selectedInstrumentIds: [...config.selectedInstrumentIds].sort(),
     weights: Object.fromEntries(
       Object.entries(config.weights)
         .sort(([left], [right]) => left.localeCompare(right))
@@ -327,8 +528,9 @@ export function createConfigFingerprint(config: PortfolioConfig): string {
     monthlyWithdrawal: roundForFingerprint(config.monthlyWithdrawal),
     transactionCostPercent: roundForFingerprint(config.transactionCostPercent),
     rebalanceFrequency: config.rebalanceFrequency,
-    benchmarkSymbol: config.benchmarkSymbol,
+    benchmarkInstrumentId: config.benchmarkInstrumentId,
     dataMode: config.dataMode,
+    defensiveInstrumentId: config.defensiveInstrumentId,
   };
   return JSON.stringify(normalized);
 }
@@ -352,7 +554,7 @@ function repairedDefaults(): PortfolioParseResult {
   };
 }
 
-function fallbackSupportedSymbols(): string[] {
+function fallbackSupportedInstrumentIds(): string[] {
   return FALLBACK_ASSET_DETAILS.map((asset) => asset.symbol);
 }
 
@@ -369,16 +571,31 @@ function readStringArray(value: unknown): string[] {
 
 function readWeights(
   value: unknown,
-  selectedSymbols: string[],
+  selectedInstrumentIds: string[],
 ): Record<string, number> {
   if (!isRecord(value)) {
-    return createEqualWeights(selectedSymbols);
+    return createEqualWeights(selectedInstrumentIds);
   }
   return Object.fromEntries(
-    selectedSymbols.map((symbol) => {
-      const weight = value[symbol];
-      return [symbol, typeof weight === "number" && Number.isFinite(weight) ? weight : 0];
+    selectedInstrumentIds.map((instrumentId) => {
+      const weight = value[instrumentId];
+      return [
+        instrumentId,
+        typeof weight === "number" && Number.isFinite(weight) ? weight : 0,
+      ];
     }),
+  );
+}
+
+function pickSelectedWeights(
+  selectedInstrumentIds: string[],
+  weights: Record<string, number>,
+): Record<string, number> {
+  return Object.fromEntries(
+    selectedInstrumentIds.map((instrumentId) => [
+      instrumentId,
+      Number.isFinite(weights[instrumentId]) ? Math.max(0, weights[instrumentId]) : 0,
+    ]),
   );
 }
 
@@ -419,7 +636,13 @@ function readRebalanceFrequency(
 }
 
 function readDataMode(value: unknown, fallback: DataMode): DataMode {
-  return value === "demo" || value === "live" || value === "cache"
+  if (value === "cache") {
+    return "cache_only";
+  }
+  if (value === "demo") {
+    return "auto";
+  }
+  return value === "auto" || value === "live" || value === "cache_only"
     ? value
     : fallback;
 }

@@ -24,11 +24,21 @@ class StrategyParametersRequest(ApiModel):
     volatility_window: int = Field(default=63, gt=1)
     target_volatility: float = Field(default=0.10, gt=0)
     cash_like_asset: str | None = None
+    defensive_instrument_id: str | None = None
 
     @field_validator("cash_like_asset")
     @classmethod
     def normalize_cash_like_asset(cls, value: str | None) -> str | None:
         """Trim optional cash-like asset."""
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+    @field_validator("defensive_instrument_id")
+    @classmethod
+    def normalize_defensive_instrument_id(cls, value: str | None) -> str | None:
+        """Trim optional defensive instrument ID."""
         if value is None:
             return None
         normalized = value.strip()

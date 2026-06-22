@@ -29,7 +29,7 @@ export const LEARN_SECTIONS: LearnSection[] = [
     anchor: "simulation-assumptions",
     title: "Simulation assumptions",
     summary:
-      "Close-price execution, fractional shares, demo data, trading costs, and time-weighted returns.",
+      "Close-price execution, fractional shares, real-data requirements, trading costs, and time-weighted returns.",
   },
   {
     anchor: "common-limitations",

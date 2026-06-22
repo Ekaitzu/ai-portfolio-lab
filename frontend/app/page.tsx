@@ -61,8 +61,8 @@ export default function HomePage() {
           />
           <StatusBanner
             tone="info"
-            title="Demo data by default"
-            description="The web flows start with deterministic artificial prices so the product can run offline. Live data remains an explicit choice."
+            title="Real market data only"
+            description="The web flows use validated real historical observations from the configured third-party provider or a verified local cache."
           />
         </div>
       </section>

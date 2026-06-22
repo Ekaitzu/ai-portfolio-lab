@@ -38,9 +38,9 @@ def run_risk_endpoint(request: RiskRequest) -> RiskResponse:
             else {str(asset): float(weight) for asset, weight in target_weights.items()}
         )
         rolling_correlation = None
-        if request.benchmark_symbol is not None:
+        if context.config.benchmark_symbol is not None:
             benchmark_returns = calculate_asset_returns(context.prices)[
-                request.benchmark_symbol
+                context.config.benchmark_symbol
             ]
             rolling_correlation = calculate_rolling_correlation(
                 returns,

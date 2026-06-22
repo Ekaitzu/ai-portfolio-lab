@@ -16,7 +16,22 @@ from ai_portfolio_lab.data.cleaning import clean_price_frame
 CacheKind = Literal["raw", "processed"]
 DEFAULT_CACHE_ROOT = Path("data") / "cache"
 CACHE_DIR_ENV_VAR = "AI_PORTFOLIO_LAB_CACHE_DIR"
-CACHE_FORMAT_VERSION = 1
+CACHE_FORMAT_VERSION = 2
+
+
+@dataclass(frozen=True)
+class CacheSeriesMetadata:
+    """Persistent metadata for one cached provider series."""
+
+    requested_symbol: str
+    provider_symbol: str
+    instrument_id: str | None
+    listing_id: str | None
+    provider: str
+    currency: str | None
+    series_type: str
+    actual_start_date: str | None
+    actual_end_date: str | None
 
 
 @dataclass(frozen=True)
@@ -32,6 +47,11 @@ class CacheMetadata:
     actual_start_date: str | None
     actual_end_date: str | None
     retrieved_at: str
+    price_series_semantics: str
+    adjustment_basis: str
+    validation_policy: str
+    alignment_policy: str | None
+    series: list[CacheSeriesMetadata]
 
 
 def resolve_cache_root(root: Path | str | None = None) -> Path:
@@ -148,6 +168,9 @@ def load_cache_metadata(path: Path) -> CacheMetadata:
         isinstance(symbol, str) for symbol in requested_symbols
     ):
         raise ValueError("Cache metadata requested_symbols must be a string list.")
+    raw_series = raw.get("series")
+    if not isinstance(raw_series, list):
+        raise ValueError("Cache metadata series must be a list.")
 
     metadata = CacheMetadata(
         format_version=_required_int(raw, "format_version"),
@@ -159,6 +182,11 @@ def load_cache_metadata(path: Path) -> CacheMetadata:
         actual_start_date=_optional_string(raw, "actual_start_date"),
         actual_end_date=_optional_string(raw, "actual_end_date"),
         retrieved_at=_required_string(raw, "retrieved_at"),
+        price_series_semantics=_required_string(raw, "price_series_semantics"),
+        adjustment_basis=_required_string(raw, "adjustment_basis"),
+        validation_policy=_required_string(raw, "validation_policy"),
+        alignment_policy=_optional_string(raw, "alignment_policy"),
+        series=[_parse_series_metadata(item) for item in raw_series],
     )
     if metadata.format_version != CACHE_FORMAT_VERSION:
         raise ValueError("Cache metadata format version is not supported.")
@@ -191,6 +219,22 @@ def _required_int(raw: dict[str, object], key: str) -> int:
     if not isinstance(value, int):
         raise ValueError(f"Cache metadata {key} must be an integer.")
     return value
+
+
+def _parse_series_metadata(raw: object) -> CacheSeriesMetadata:
+    if not isinstance(raw, dict):
+        raise ValueError("Cache metadata series entries must be JSON objects.")
+    return CacheSeriesMetadata(
+        requested_symbol=_required_string(raw, "requested_symbol"),
+        provider_symbol=_required_string(raw, "provider_symbol"),
+        instrument_id=_optional_string(raw, "instrument_id"),
+        listing_id=_optional_string(raw, "listing_id"),
+        provider=_required_string(raw, "provider"),
+        currency=_optional_string(raw, "currency"),
+        series_type=_required_string(raw, "series_type"),
+        actual_start_date=_optional_string(raw, "actual_start_date"),
+        actual_end_date=_optional_string(raw, "actual_end_date"),
+    )
 
 
 def _safe_filename_part(value: str) -> str:

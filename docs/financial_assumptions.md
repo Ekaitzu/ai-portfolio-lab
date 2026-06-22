@@ -33,14 +33,25 @@ a simple rule rather than institutional optimization.
 
 ## Web App
 
-The v1.3 web app uses deterministic artificial demo prices by default so the app
-can run offline. Demo prices are not real market history. Live mode requests
-historical data from the external provider when a matching cache entry is
-unavailable or when a recent cache entry is older than the freshness policy.
-Historical closed ranges are treated as reusable after the request end date is
-more than seven days old. Cache-only mode never contacts the provider and fails
-clearly when matching saved data is unavailable or incompatible.
+The web app uses real market observations only. `auto` mode is the default: it
+uses a verified cache entry when the exact instrument/listing/provider identity
+and requested coverage match, otherwise it requests observations from the
+configured third-party provider and persists validated results. `cache_only`
+mode never contacts the provider and fails clearly when matching saved data is
+unavailable or incompatible.
 
-Cached data may be older than a new provider request. External providers can be
-temporarily unavailable or return incomplete data. Live failures are not silently
-replaced with demo data.
+Historical closed ranges are treated as reusable after the request end date is
+more than seven days old. Recent live cache entries expire after 24 hours.
+Legacy cache entries without sufficient provenance metadata are treated as
+unverifiable and are bypassed or rejected.
+
+The current provider boundary uses yfinance as a third-party market-data
+interface, not an official issuer or exchange source. Provider symbols,
+retrieval timestamps, series semantics, adjustment basis, and validation policy
+are recorded in cache metadata and API provenance.
+
+When complete requested coverage is unavailable, the API identifies the limiting
+instrument and reports its first and last valid observations. It does not
+silently shorten simulation ranges. Forward filling remains only a
+portfolio-alignment operation after the first real observation and is not
+represented as an actual market observation.

@@ -11,6 +11,6 @@ describe("app metadata", () => {
 
   it("derives the visible major-minor version label from the app version", () => {
     expect(createVersionLabel("1.3.0")).toBe("v1.3");
-    expect(APP_VERSION_LABEL).toBe("v1.3");
+    expect(APP_VERSION_LABEL).toBe(createVersionLabel(APP_VERSION));
   });
 });

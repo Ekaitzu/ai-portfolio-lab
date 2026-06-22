@@ -5,6 +5,7 @@ from ai_portfolio_lab.data.cache import (
     CACHE_DIR_ENV_VAR,
     CACHE_FORMAT_VERSION,
     CacheMetadata,
+    CacheSeriesMetadata,
     build_cache_key,
     cache_exists,
     get_cache_dir,
@@ -50,6 +51,23 @@ def test_cache_save_with_metadata_round_trip_preserves_sidecar(tmp_path) -> None
         actual_start_date="2024-01-01",
         actual_end_date="2024-01-02",
         retrieved_at="2024-01-02T12:00:00Z",
+        price_series_semantics="adjusted_close_real_market_observations",
+        adjustment_basis="adjusted_close_when_available_else_close",
+        validation_policy="real_market_data_v1",
+        alignment_policy=None,
+        series=[
+            CacheSeriesMetadata(
+                requested_symbol="SPY",
+                provider_symbol="SPY",
+                instrument_id="legacy.us_sp500.spy",
+                listing_id="listing.legacy.spy.nyse",
+                provider="yfinance",
+                currency="USD",
+                series_type="exact_market_price",
+                actual_start_date="2024-01-01",
+                actual_end_date="2024-01-02",
+            )
+        ],
     )
 
     save_price_frame_with_metadata(prices, path, metadata)

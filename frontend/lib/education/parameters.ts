@@ -95,9 +95,9 @@ export const PARAMETER_EDUCATION: ParameterEducation[] = [
     id: "data_mode",
     title: "Data source",
     explanation:
-      "Controls whether the app uses deterministic demo prices, live historical provider data with cache, or saved cached data only.",
+      "Controls whether the app automatically uses verified real cache/provider data, requests live provider data, or uses saved verified cache entries only.",
     tradeoff:
-      "Demo data works offline and is stable for learning. Live historical data can fail or be incomplete. Cache-only avoids provider contact but needs a matching saved dataset.",
+      "Auto is convenient but may contact the provider. Live provider data can fail or be incomplete. Cache-only avoids provider contact but needs a matching saved real dataset.",
     relatedGlossaryKeys: ["asset"],
     learnAnchor: "simulation-assumptions",
   },

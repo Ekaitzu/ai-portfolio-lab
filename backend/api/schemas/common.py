@@ -2,10 +2,10 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-DataMode = Literal["demo", "live", "cache"]
-ActualDataSource = Literal["demo", "live", "cache"]
+DataMode = Literal["auto", "live", "cache_only"]
+ActualDataSource = Literal["live", "cache"]
 
 
 class ApiModel(BaseModel):
@@ -35,11 +35,109 @@ class AssetInfoResponse(ApiModel):
     risk_label: str
 
 
+class ExposureResponse(ApiModel):
+    """Public exposure metadata."""
+
+    id: str
+    display_name: str
+    short_description: str
+    asset_class: str
+    subcategory: str
+    geographic_scope: str
+    index_name: str | None
+    is_core_exposure: bool
+
+
+class InstrumentListingResponse(ApiModel):
+    """Public market-listing metadata."""
+
+    id: str
+    exchange_name: str
+    exchange_code: str | None
+    ticker: str
+    trading_currency: str
+    data_provider: str
+    data_provider_symbol: str
+    is_preferred_data_listing: bool
+    listing_verified_at: str | None
+    verification_status: str
+    source_note: str | None
+
+
+class HistoricalSeriesResponse(ApiModel):
+    """Public historical-series capability metadata."""
+
+    series_type: str
+    data_provider: str | None
+    provider_symbol: str | None
+    exact_instrument_history: bool
+    proxy_explanation: str | None
+    available_for_simulation: bool
+    price_basis: str | None
+    verified_at: str | None
+    verification_status: str
+    verification_method: str | None
+
+
+class InstrumentInfoResponse(ApiModel):
+    """Public real-instrument catalog record."""
+
+    id: str
+    exposure_id: str
+    legal_name: str
+    short_name: str
+    isin: str | None
+    vehicle_type: str
+    provider_name: str
+    domicile: str | None
+    ucits: bool | None
+    base_currency: str | None
+    share_class_currency: str | None
+    income_policy: str | None
+    replication_method: str | None
+    currency_hedged: bool | None
+    ongoing_cost_percent: float | None
+    inception_date: str | None
+    official_product_url: str | None
+    metadata_verified_at: str | None
+    verification_status: str
+    is_core_instrument: bool
+    core_classification: str
+    available_for_portfolio: bool
+    available_as_benchmark: bool
+    available_as_defensive_asset: bool
+    exposure: ExposureResponse
+    listings: list[InstrumentListingResponse]
+    historical_series: HistoricalSeriesResponse
+
+
+class InstrumentsResponse(ApiModel):
+    """Filtered instrument catalog response."""
+
+    instruments: list[InstrumentInfoResponse]
+
+
 class AssetsResponse(ApiModel):
     """Selectable example assets response."""
 
     assets: list[str]
     asset_details: list[AssetInfoResponse]
+    asset_details_by_instrument: list[InstrumentInfoResponse] = Field(
+        default_factory=list
+    )
+
+
+class InstrumentMappingResponse(ApiModel):
+    """Provider-series mapping used for an instrument-mode analytics response."""
+
+    instrument_id: str
+    listing_id: str | None
+    provider: str
+    provider_symbol: str
+    currency: str | None = None
+    series_type: str
+    price_series_semantics: str | None = None
+    adjustment_basis: str | None = None
 
 
 class DataSourceResponse(ApiModel):
@@ -52,8 +150,15 @@ class DataSourceResponse(ApiModel):
     retrieved_at: str
     requested_symbols: list[str]
     returned_symbols: list[str]
+    requested_instrument_ids: list[str] = Field(default_factory=list)
+    returned_instrument_ids: list[str] = Field(default_factory=list)
+    instrument_mappings: list[InstrumentMappingResponse] = Field(default_factory=list)
     requested_start_date: str
     requested_end_date: str
     actual_start_date: str | None
     actual_end_date: str | None
+    price_series_semantics: str
+    adjustment_basis: str
+    validation_policy: str
+    alignment_policy: str | None
     warnings: list[str]

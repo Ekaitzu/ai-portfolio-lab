@@ -23,6 +23,11 @@ export type ApiErrorCode =
   | "MIXED_IDENTIFIER_MODES"
   | "INVALID_INSTRUMENT_WEIGHTS"
   | "INVALID_AUXILIARY_INSTRUMENT"
+  | "INCOMPLETE_QUESTIONNAIRE"
+  | "INVALID_ANSWER_COMBINATION"
+  | "NO_ELIGIBLE_INSTRUMENT_FOR_EXPOSURE"
+  | "INVALID_GENERATED_ALLOCATION"
+  | "INCOMPATIBLE_CATALOG_VERSION"
   | "VALIDATION_ERROR"
   | "UNKNOWN_ERROR";
 
@@ -383,4 +388,141 @@ export type StrategyComparisonResponse = {
   data_source: DataSourceMetadata;
   comparison: StrategyComparisonRow[];
   runs: StrategyRunResponse[];
+};
+
+export type BuilderGoal =
+  | "long_term_wealth"
+  | "retirement"
+  | "home_purchase"
+  | "capital_preservation"
+  | "future_income"
+  | "learning";
+
+export type BuilderTimeHorizon =
+  | "under_2"
+  | "2_to_5"
+  | "5_to_10"
+  | "10_to_20"
+  | "over_20";
+
+export type BuilderLiquidityTiming = "under_2" | "2_to_5" | "over_5" | "unlikely";
+export type BuilderEmergencyReserve = "none" | "partial" | "adequate" | "strong";
+export type BuilderIncomeStability =
+  | "uncertain"
+  | "moderately_stable"
+  | "stable"
+  | "highly_stable_with_buffer";
+export type BuilderKnownExpense = "required_soon" | "possible" | "not_expected";
+export type BuilderLossCapacity =
+  | "major_harm"
+  | "difficult_manageable"
+  | "uncomfortable"
+  | "manageable";
+export type BuilderLossReaction =
+  | "sell_most"
+  | "reduce_risk"
+  | "wait"
+  | "continue_contributions"
+  | "consider_adding";
+export type BuilderExperience =
+  | "none"
+  | "basic_index_funds"
+  | "diversified_portfolios"
+  | "bonds_factors_strategies"
+  | "advanced";
+export type BuilderContributionPattern =
+  | "one_time"
+  | "monthly"
+  | "irregular"
+  | "combination";
+export type BuilderProductPreference =
+  | "index_mutual_funds_only"
+  | "ucits_etfs_only"
+  | "either"
+  | "no_preference";
+export type BuilderCryptoPreference =
+  | "no_crypto"
+  | "bitcoin_only"
+  | "bitcoin_and_ethereum";
+
+export type PortfolioBuilderRequest = {
+  goal: BuilderGoal;
+  time_horizon: BuilderTimeHorizon;
+  liquidity_timing: BuilderLiquidityTiming;
+  emergency_reserve: BuilderEmergencyReserve;
+  income_stability: BuilderIncomeStability;
+  known_expense: BuilderKnownExpense;
+  loss_capacity: BuilderLossCapacity;
+  loss_reaction: BuilderLossReaction;
+  experience: BuilderExperience;
+  contribution_pattern: BuilderContributionPattern;
+  product_preference: BuilderProductPreference;
+  broad_diversified_only: boolean;
+  exclude_thematic_sector: boolean;
+  crypto_preference: BuilderCryptoPreference;
+};
+
+export type BuilderDimensionAssessment = {
+  name: string;
+  level: string;
+  description: string;
+  rule_ids: string[];
+};
+
+export type BuilderRuleReason = {
+  rule_id: string;
+  title: string;
+  explanation: string;
+};
+
+export type BuilderConstraint = BuilderRuleReason & {
+  max_equity_bps: number | null;
+  min_defensive_bps: number | null;
+  crypto_allowed: boolean;
+};
+
+export type BuilderAllocationRange = {
+  bucket: string;
+  minimum_bps: number;
+  maximum_bps: number;
+};
+
+export type BuilderAllocationEntry = {
+  bucket: string;
+  weight_bps: number;
+};
+
+export type BuilderInstrumentCandidate = {
+  instrument_id: string;
+  exposure_bucket: string;
+  exposure_id: string;
+  legal_name: string;
+  short_name: string;
+  isin: string | null;
+  vehicle_type: string;
+  ongoing_cost_percent: number | null;
+  available_for_simulation: boolean;
+  exact_history: boolean;
+  preference_match: boolean;
+  reason: string;
+};
+
+export type PortfolioBuilderResponse = {
+  normalized_answers: PortfolioBuilderRequest;
+  dimension_assessments: BuilderDimensionAssessment[];
+  triggered_blockers: BuilderConstraint[];
+  triggered_caps: BuilderConstraint[];
+  warnings: BuilderRuleReason[];
+  profile_label: string;
+  archetype_id: string | null;
+  allocation_ranges: BuilderAllocationRange[];
+  selected_allocation_bps: BuilderAllocationEntry[] | null;
+  proposed_instruments: BuilderInstrumentCandidate[];
+  alternative_instruments: BuilderInstrumentCandidate[];
+  reasons: BuilderRuleReason[];
+  can_apply: boolean;
+  builder_version: string;
+  rule_set_version: string;
+  catalog_version: string;
+  catalog_verified_at: string;
 };

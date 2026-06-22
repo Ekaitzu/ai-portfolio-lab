@@ -168,6 +168,41 @@ class InvalidAuxiliaryInstrumentError(ApiDomainError):
     code = "INVALID_AUXILIARY_INSTRUMENT"
 
 
+class IncompleteQuestionnaireError(ApiDomainError):
+    """Raised when the portfolio-builder questionnaire is incomplete."""
+
+    status_code = 422
+    code = "INCOMPLETE_QUESTIONNAIRE"
+
+
+class InvalidAnswerCombinationError(ApiDomainError):
+    """Raised when questionnaire answers contradict each other invalidly."""
+
+    status_code = 422
+    code = "INVALID_ANSWER_COMBINATION"
+
+
+class NoEligibleInstrumentForExposureError(ApiDomainError):
+    """Raised when no catalog instrument can represent an exposure target."""
+
+    status_code = 422
+    code = "NO_ELIGIBLE_INSTRUMENT_FOR_EXPOSURE"
+
+
+class InvalidGeneratedAllocationError(ApiDomainError):
+    """Raised when the builder creates an invalid allocation."""
+
+    status_code = 500
+    code = "INVALID_GENERATED_ALLOCATION"
+
+
+class IncompatibleCatalogVersionError(ApiDomainError):
+    """Raised when builder rules cannot work with the current catalog."""
+
+    status_code = 409
+    code = "INCOMPATIBLE_CATALOG_VERSION"
+
+
 KNOWN_DOMAIN_ERRORS = (ApiDomainError, DataValidationError, KeyError, ValueError)
 
 

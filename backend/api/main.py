@@ -9,6 +9,7 @@ from backend.api.routes import (
     backtest,
     health,
     instruments,
+    portfolio_builder,
     readiness,
     risk,
     strategies,
@@ -37,6 +38,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix="/api")
     app.include_router(assets.router, prefix="/api")
     app.include_router(instruments.router, prefix="/api")
+    app.include_router(portfolio_builder.router, prefix="/api")
     app.include_router(readiness.router, prefix="/api")
     app.include_router(backtest.router, prefix="/api")
     app.include_router(risk.router, prefix="/api")

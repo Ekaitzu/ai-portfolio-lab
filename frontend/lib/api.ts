@@ -8,6 +8,8 @@ import type {
   DataReadinessResponse,
   InstrumentInfo,
   InstrumentsResponse,
+  PortfolioBuilderRequest,
+  PortfolioBuilderResponse,
   RiskRequest,
   RiskResponse,
   StrategyComparisonRequest,
@@ -154,7 +156,12 @@ function readApiErrorCode(value: unknown): ApiErrorCode {
     value === "INSTRUMENT_HISTORY_UNAVAILABLE" ||
     value === "MIXED_IDENTIFIER_MODES" ||
     value === "INVALID_INSTRUMENT_WEIGHTS" ||
-    value === "INVALID_AUXILIARY_INSTRUMENT"
+    value === "INVALID_AUXILIARY_INSTRUMENT" ||
+    value === "INCOMPLETE_QUESTIONNAIRE" ||
+    value === "INVALID_ANSWER_COMBINATION" ||
+    value === "NO_ELIGIBLE_INSTRUMENT_FOR_EXPOSURE" ||
+    value === "INVALID_GENERATED_ALLOCATION" ||
+    value === "INCOMPATIBLE_CATALOG_VERSION"
   ) {
     return value;
   }
@@ -203,6 +210,15 @@ export function compareStrategies(
   request: StrategyComparisonRequest,
 ): Promise<StrategyComparisonResponse> {
   return requestJson<StrategyComparisonResponse>("/strategies/compare", {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+}
+
+export function buildEducationalPortfolio(
+  request: PortfolioBuilderRequest,
+): Promise<PortfolioBuilderResponse> {
+  return requestJson<PortfolioBuilderResponse>("/portfolio-builder/build", {
     method: "POST",
     body: JSON.stringify(request),
   });

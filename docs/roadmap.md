@@ -30,6 +30,9 @@
 - **1.5 Market Data Reliability And Coverage Intelligence:** requested versus
   effective market-date handling, data-readiness preflight, provider retry
   diagnostics, stricter cache/gap validation, and clearer provenance UI.
+- **1.6 Educational Profile-Based Portfolio Builder:** guided questionnaire,
+  separate capacity/tolerance/liquidity/experience assessment, deterministic
+  hard constraints, and explicit review before applying an illustrative model.
 - **Current data policy:** production analytics are real-market-data-only. The
   default `auto` mode uses verified cache or provider observations and fails
   with typed errors when complete real data is unavailable.

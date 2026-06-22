@@ -31,6 +31,8 @@ with clear assumptions and no recommendation language.
 - Check historical-data readiness before simulation, including cache/provider
   status, requested range, effective market-observation range, and limiting
   instruments when data is unavailable.
+- Complete a guided educational questionnaire that can produce an editable
+  illustrative portfolio model from the real-instrument catalog.
 - Read contextual explanations for displayed metrics, risk views, strategy
   rules, advanced settings, and glossary terms.
 
@@ -58,6 +60,14 @@ Version 1.5 is a data-reliability and transparency release. It adds
 requested/effective market-date semantics, a readiness endpoint and review UI,
 bounded transient-provider retries, stricter gap detection, and clearer cache
 diagnostics. It does not introduce new financial analytics.
+
+## Version 1.6
+
+Version 1.6 adds the Guided Builder. It assesses capacity, tolerance, liquidity,
+and experience separately, applies deterministic hard constraints, and generates
+an educational model that must be reviewed and confirmed before it changes the
+saved portfolio. The output is not advice, a suitability assessment, a forecast,
+or an optimized allocation.
 
 ## Current Data Policy
 

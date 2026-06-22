@@ -192,6 +192,104 @@ export const GLOSSARY: GlossaryEntry[] = [
     relatedKeys: ["drawdown", "volatility"],
   },
   {
+    key: "risk-capacity",
+    term: "Risk capacity",
+    definition:
+      "The practical ability to withstand losses based on horizon, liquidity needs, reserves, income stability, and dependence on the money.",
+    relatedKeys: ["liquidity-need", "investment-horizon", "emergency-reserve"],
+  },
+  {
+    key: "risk-tolerance",
+    term: "Risk tolerance",
+    definition:
+      "The emotional willingness to accept temporary losses, volatility, uncertainty, and recovery periods.",
+    relatedKeys: ["loss-scenario", "drawdown", "risk"],
+  },
+  {
+    key: "liquidity-need",
+    term: "Liquidity need",
+    definition:
+      "How soon a meaningful part of the money may need to be withdrawn. Near-term needs can limit market exposure.",
+    relatedKeys: ["risk-capacity", "investment-horizon"],
+  },
+  {
+    key: "investment-horizon",
+    term: "Investment horizon",
+    definition:
+      "The approximate time before the money may be needed. Short horizons can make market losses harder to withstand.",
+    relatedKeys: ["liquidity-need", "risk-capacity"],
+  },
+  {
+    key: "emergency-reserve",
+    term: "Emergency reserve",
+    definition:
+      "Accessible savings kept separately for unexpected expenses. AI Portfolio Lab does not ask for exact balances.",
+    relatedKeys: ["liquidity-need", "risk-capacity"],
+  },
+  {
+    key: "loss-scenario",
+    term: "Loss scenario",
+    definition:
+      "A fixed illustrative decline used to think about behavior under stress. It does not predict future losses.",
+    relatedKeys: ["risk-tolerance", "drawdown"],
+  },
+  {
+    key: "allocation-range",
+    term: "Allocation range",
+    definition:
+      "A broad educational band for an exposure, used to avoid pretending there is one precise answer.",
+    relatedKeys: ["allocation", "illustrative-portfolio"],
+  },
+  {
+    key: "illustrative-portfolio",
+    term: "Illustrative portfolio",
+    definition:
+      "An educational model generated from answers or assumptions. It is not personal financial advice.",
+    relatedKeys: ["allocation-range", "financial-advice"],
+  },
+  {
+    key: "diversification",
+    term: "Diversification",
+    definition:
+      "Spreading exposure across markets or asset types. It can reduce concentration but cannot remove risk.",
+    relatedKeys: ["overlap", "risk"],
+  },
+  {
+    key: "overlap",
+    term: "Overlap",
+    definition:
+      "When two instruments hold substantially similar exposure, which can make a portfolio less diversified than it appears.",
+    relatedKeys: ["diversification", "core-holding"],
+  },
+  {
+    key: "core-holding",
+    term: "Core holding",
+    definition:
+      "A broad diversified building block used as a main part of an educational model.",
+    relatedKeys: ["diversification", "satellite-holding"],
+  },
+  {
+    key: "satellite-holding",
+    term: "Satellite holding",
+    definition:
+      "A smaller optional exposure around the core. AI Portfolio Lab does not add specialist satellites automatically in the guided builder.",
+    relatedKeys: ["core-holding", "diversification"],
+  },
+  {
+    key: "suitability-assessment",
+    term: "Suitability assessment",
+    definition:
+      "A regulated assessment performed by qualified firms. The guided builder is not a suitability assessment.",
+    relatedKeys: ["financial-advice", "illustrative-portfolio"],
+  },
+  {
+    key: "financial-advice",
+    term: "Financial advice",
+    definition:
+      "Personal advice considers individual circumstances under applicable rules. AI Portfolio Lab provides educational models only.",
+    relatedKeys: ["suitability-assessment", "illustrative-portfolio"],
+  },
+  {
     key: "volatility",
     term: "Volatility",
     definition:

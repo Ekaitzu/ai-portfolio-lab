@@ -3,11 +3,11 @@
 AI Portfolio Lab is an educational portfolio laboratory for historical
 simulation, risk review, and strategy comparison.
 
-Version 1.5 adds market-data readiness checks, requested/effective date
-transparency, provider retry diagnostics, and stricter cache/coverage
-validation on top of the real-instrument catalog. It does not change financial
-calculations, strategy logic, risk formulas, add machine learning, provide
-recommendations, connect to brokers, or automate trading.
+Version 1.6 adds an educational guided portfolio builder that translates a
+questionnaire into an illustrative, editable model using the real-instrument
+catalog. It does not change financial calculations, strategy logic, risk
+formulas, add machine learning, provide recommendations, connect to brokers, or
+automate trading.
 
 ## Primary Web App
 
@@ -33,6 +33,7 @@ frontend/ + backend/api/
 The web app includes:
 
 - `/backtest` for Build & Simulate;
+- `/portfolio-builder` for the Guided Builder;
 - `/instruments` for the real-instrument catalog;
 - `/risk` for Understand Risk;
 - `/strategies` for Compare Approaches;
@@ -72,6 +73,19 @@ Cache sidecars must prove exact instrument/listing identity, provider,
 currency, price-series semantics, adjustment basis, actual date coverage,
 observation counts, and validation policy. Older cache entries without that
 provenance are invalidated or bypassed and must be regenerated from the provider.
+
+## Guided Builder
+
+The Guided Builder asks about goals, horizon, liquidity, emergency reserve,
+income stability, loss capacity, loss reaction, experience, contribution pattern,
+product preference, optional exclusions, and crypto preference. It assesses risk
+capacity, risk tolerance, liquidity need, and experience separately, then applies
+named hard constraints before showing an illustrative allocation model.
+
+The builder is educational only. It is not personal financial advice, not a
+regulated suitability assessment, and not an optimizer. It updates the saved web
+portfolio only after explicit confirmation, preserves dates/capital/contribution
+settings, and still requires the normal data-readiness check before simulation.
 
 ## Instrument Catalog
 

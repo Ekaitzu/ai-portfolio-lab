@@ -47,6 +47,12 @@ Version 1.5 adds requested/effective market-date handling and a reusable
 non-trading request boundaries to real observation dates, reject genuine
 coverage gaps, and expose effective ranges without changing analytics formulas.
 
+Version 1.6 adds `portfolio_builder/`, a deterministic educational rule engine
+that consumes questionnaire answers and catalog metadata to produce an
+illustrative allocation model. It does not call data loading, readiness,
+backtesting, risk, or strategy code; the generated model is applied to shared
+frontend portfolio state only after user confirmation.
+
 The application market-data cache defaults to `data/cache` and can be moved with
 `AI_PORTFOLIO_LAB_CACHE_DIR`. API responses expose data-source provenance but do
 not expose local filesystem paths. Cache CSV files have sidecar metadata with

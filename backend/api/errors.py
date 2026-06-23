@@ -133,6 +133,18 @@ class CacheMetadataMismatchError(CacheCorruptError):
     code = "CACHE_METADATA_MISMATCH"
 
 
+class AdjustedPriceUnavailableApiError(ProviderDataUnusableError):
+    """Raised when the required provider-adjusted price field is unavailable."""
+
+    code = "ADJUSTED_PRICE_UNAVAILABLE"
+
+
+class IncompatiblePriceBasisError(CacheMetadataMismatchError):
+    """Raised when cache or series price basis differs from engine policy."""
+
+    code = "INCOMPATIBLE_PRICE_BASIS"
+
+
 class UnknownInstrumentError(ApiDomainError):
     """Raised when an instrument ID is not in the catalog."""
 

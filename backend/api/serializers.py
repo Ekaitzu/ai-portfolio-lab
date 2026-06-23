@@ -17,6 +17,10 @@ from ai_portfolio_lab.domain import (
     MarketListing,
     get_historical_series,
 )
+from ai_portfolio_lab.engine_metadata import (
+    PRICE_POLICY_VERSION,
+    YFINANCE_ADJUSTED_CLOSE_POLICY,
+)
 from ai_portfolio_lab.risk import DrawdownPeriod
 from ai_portfolio_lab.strategies import StrategyComparisonResult
 from backend.api.schemas.backtest import (
@@ -115,7 +119,14 @@ def data_source_to_response(data_source: DataSourceMetadata) -> DataSourceRespon
         effective_start_date=data_source.effective_start_date,
         effective_end_date=data_source.effective_end_date,
         price_series_semantics=data_source.price_series_semantics,
+        price_policy_version=data_source.price_policy_version,
+        price_field=data_source.price_field,
         adjustment_basis=data_source.adjustment_basis,
+        distributions_adjusted=data_source.distributions_adjusted,
+        splits_adjusted=data_source.splits_adjusted,
+        series_kind=data_source.series_kind,
+        financial_engine_version=data_source.financial_engine_version,
+        formula_spec_version=data_source.formula_spec_version,
         validation_policy=data_source.validation_policy,
         alignment_policy=data_source.alignment_policy,
         warnings=data_source.warnings,
@@ -269,7 +280,12 @@ def instrument_mapping_to_response(
         currency=None if listing is None else listing.trading_currency,
         series_type=mapping.series_type,
         price_series_semantics="adjusted_close_real_market_observations",
+        price_policy_version=PRICE_POLICY_VERSION,
+        price_field=YFINANCE_ADJUSTED_CLOSE_POLICY.price_field,
         adjustment_basis=series.price_basis,
+        distributions_adjusted=YFINANCE_ADJUSTED_CLOSE_POLICY.distributions_adjusted,
+        splits_adjusted=YFINANCE_ADJUSTED_CLOSE_POLICY.splits_adjusted,
+        series_kind=YFINANCE_ADJUSTED_CLOSE_POLICY.series_kind,
     )
 
 
@@ -382,6 +398,13 @@ def drawdown_period_to_response(period: DrawdownPeriod) -> DrawdownPeriodRespons
         recovery=None if period.recovery is None else _date_to_string(period.recovery),
         depth=_finite_float(period.depth),
         duration_days=period.duration_days,
+        decline_duration_days=period.decline_duration_days,
+        decline_duration_observations=period.decline_duration_observations,
+        recovery_duration_days=period.recovery_duration_days,
+        recovery_duration_observations=period.recovery_duration_observations,
+        total_underwater_days=period.total_underwater_days,
+        total_underwater_observations=period.total_underwater_observations,
+        ongoing=period.ongoing,
         recovered=period.recovered,
     )
 
@@ -398,6 +421,21 @@ def drawdown_periods_to_responses(frame: pd.DataFrame) -> list[DrawdownPeriodRes
                 recovery=None if pd.isna(recovery) else _date_to_string(recovery),
                 depth=_finite_float(row["depth"]),
                 duration_days=int(row["duration_days"]),
+                decline_duration_days=int(row["decline_duration_days"]),
+                decline_duration_observations=int(row["decline_duration_observations"]),
+                recovery_duration_days=(
+                    None
+                    if pd.isna(row["recovery_duration_days"])
+                    else int(row["recovery_duration_days"])
+                ),
+                recovery_duration_observations=(
+                    None
+                    if pd.isna(row["recovery_duration_observations"])
+                    else int(row["recovery_duration_observations"])
+                ),
+                total_underwater_days=int(row["total_underwater_days"]),
+                total_underwater_observations=int(row["total_underwater_observations"]),
+                ongoing=bool(row["ongoing"]),
                 recovered=bool(row["recovered"]),
             )
         )

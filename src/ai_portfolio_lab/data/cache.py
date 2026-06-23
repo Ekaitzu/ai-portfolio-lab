@@ -12,11 +12,12 @@ from uuid import uuid4
 import pandas as pd
 
 from ai_portfolio_lab.data.cleaning import clean_price_frame
+from ai_portfolio_lab.engine_metadata import YFINANCE_ADJUSTED_CLOSE_POLICY
 
 CacheKind = Literal["raw", "processed"]
 DEFAULT_CACHE_ROOT = Path("data") / "cache"
 CACHE_DIR_ENV_VAR = "AI_PORTFOLIO_LAB_CACHE_DIR"
-CACHE_FORMAT_VERSION = 2
+CACHE_FORMAT_VERSION = 3
 
 
 @dataclass(frozen=True)
@@ -49,7 +50,12 @@ class CacheMetadata:
     actual_end_date: str | None
     retrieved_at: str
     price_series_semantics: str
+    price_policy_version: str
+    price_field: str
     adjustment_basis: str
+    distributions_adjusted: bool
+    splits_adjusted: bool
+    series_kind: str
     validation_policy: str
     alignment_policy: str | None
     series: list[CacheSeriesMetadata]
@@ -81,6 +87,9 @@ def build_cache_key(
     end: object,
     interval: str = "1d",
     provider: str = "yfinance",
+    price_policy_version: str = YFINANCE_ADJUSTED_CLOSE_POLICY.version,
+    price_field: str = YFINANCE_ADJUSTED_CLOSE_POLICY.price_field,
+    adjustment_basis: str = YFINANCE_ADJUSTED_CLOSE_POLICY.adjustment_basis,
 ) -> str:
     """Build a stable CSV filename for a data request."""
     normalized_symbols = tuple(
@@ -93,6 +102,9 @@ def build_cache_key(
             str(start),
             str(end),
             interval,
+            price_policy_version,
+            price_field,
+            adjustment_basis,
         ]
     )
     digest = sha256(request.encode("utf-8")).hexdigest()[:12]
@@ -184,7 +196,12 @@ def load_cache_metadata(path: Path) -> CacheMetadata:
         actual_end_date=_optional_string(raw, "actual_end_date"),
         retrieved_at=_required_string(raw, "retrieved_at"),
         price_series_semantics=_required_string(raw, "price_series_semantics"),
+        price_policy_version=_required_string(raw, "price_policy_version"),
+        price_field=_required_string(raw, "price_field"),
         adjustment_basis=_required_string(raw, "adjustment_basis"),
+        distributions_adjusted=_required_bool(raw, "distributions_adjusted"),
+        splits_adjusted=_required_bool(raw, "splits_adjusted"),
+        series_kind=_required_string(raw, "series_kind"),
         validation_policy=_required_string(raw, "validation_policy"),
         alignment_policy=_optional_string(raw, "alignment_policy"),
         series=[_parse_series_metadata(item) for item in raw_series],
@@ -219,6 +236,13 @@ def _required_int(raw: dict[str, object], key: str) -> int:
     value = raw.get(key)
     if not isinstance(value, int):
         raise ValueError(f"Cache metadata {key} must be an integer.")
+    return value
+
+
+def _required_bool(raw: dict[str, object], key: str) -> bool:
+    value = raw.get(key)
+    if not isinstance(value, bool):
+        raise ValueError(f"Cache metadata {key} must be a boolean.")
     return value
 
 

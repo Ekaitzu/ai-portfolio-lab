@@ -290,6 +290,55 @@ export const GLOSSARY: GlossaryEntry[] = [
     relatedKeys: ["suitability-assessment", "illustrative-portfolio"],
   },
   {
+    key: "adjusted-price",
+    term: "Adjusted price",
+    definition:
+      "A provider-adjusted historical price intended to reflect splits and distributions in the price path used for return calculations.",
+    relatedKeys: ["distribution-adjustment", "stock-split"],
+  },
+  {
+    key: "raw-closing-price",
+    term: "Raw closing price",
+    definition:
+      "The unadjusted closing market price. AI Portfolio Lab does not silently substitute this when an adjusted provider series is required.",
+    relatedKeys: ["adjusted-price", "total-return-interpretation"],
+  },
+  {
+    key: "distribution-adjustment",
+    term: "Distribution adjustment",
+    definition:
+      "A provider adjustment that reflects cash distributions in the historical price path so they are not added again by the engine.",
+    relatedKeys: ["adjusted-price", "total-return-interpretation"],
+  },
+  {
+    key: "stock-split",
+    term: "Stock split",
+    definition:
+      "A change in share count and per-share price. Adjusted historical prices avoid treating the mechanical price change as an investment loss.",
+    relatedKeys: ["adjusted-price"],
+  },
+  {
+    key: "total-return-interpretation",
+    term: "Total-return interpretation",
+    definition:
+      "A cautious reading of provider-adjusted prices as reflecting distributions and splits, without treating them as an official total-return index.",
+    relatedKeys: ["adjusted-price", "return"],
+  },
+  {
+    key: "underwater-period",
+    term: "Underwater period",
+    definition:
+      "The time a performance path remains below a previous peak before recovery, or through the final observation if recovery has not occurred.",
+    relatedKeys: ["drawdown", "risk"],
+  },
+  {
+    key: "financial-engine-version",
+    term: "Financial-engine version",
+    definition:
+      "The documented version of the portfolio accounting, formula, and price-policy contract used for an analytics result.",
+    relatedKeys: ["adjusted-price", "return"],
+  },
+  {
     key: "volatility",
     term: "Volatility",
     definition:

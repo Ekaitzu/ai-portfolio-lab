@@ -53,13 +53,18 @@ illustrative allocation model. It does not call data loading, readiness,
 backtesting, risk, or strategy code; the generated model is applied to shared
 frontend portfolio state only after user confirmation.
 
+Version 1.7 adds `engine_metadata.py` and formal financial-engine audit/spec
+documents. Analytics responses expose financial-engine, formula-spec, and
+price-policy versions through data-source provenance.
+
 The application market-data cache defaults to `data/cache` and can be moved with
 `AI_PORTFOLIO_LAB_CACHE_DIR`. API responses expose data-source provenance but do
 not expose local filesystem paths. Cache CSV files have sidecar metadata with
 provider, interval, request range, actual range, symbols, instrument/listing
-identity, currency, price-series semantics, adjustment basis, validation policy,
-and original retrieval time so live mode can apply deterministic freshness
-checks. Older CSV or metadata entries without this provenance are invalidated.
+identity, currency, price-series semantics, price policy, selected price field,
+adjustment flags, validation policy, and original retrieval time so live mode can
+apply deterministic freshness checks. Older CSV or metadata entries without this
+provenance are invalidated.
 
 Production API request schemas accept `auto`, `live`, or `cache_only`. `auto` is
 the default and never uses demo, synthetic, proxy, or similar-asset data.

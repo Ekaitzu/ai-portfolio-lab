@@ -37,7 +37,7 @@ const response: DataReadinessResponse = {
       observation_count: 250,
       currency: "EUR",
       series_type: "exact_market_price",
-      adjustment_basis: "adjusted_close_when_available_else_close",
+      adjustment_basis: "provider_adjusted_close",
       readiness_status: "ready_cached",
       validation_message: "Ready.",
       retryable: false,

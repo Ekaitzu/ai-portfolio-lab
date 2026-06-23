@@ -74,9 +74,35 @@ export function DataSourcePanel({ dataSource }: DataSourcePanelProps) {
         </div>
         <div>
           <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Price field
+          </dt>
+          <dd>
+            {dataSource.price_field} · policy {dataSource.price_policy_version}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Adjustment basis
           </dt>
           <dd>{dataSource.adjustment_basis}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Adjustments
+          </dt>
+          <dd>
+            Distributions {dataSource.distributions_adjusted ? "included" : "not included"};
+            splits {dataSource.splits_adjusted ? "included" : "not included"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Engine
+          </dt>
+          <dd>
+            Financial engine {dataSource.financial_engine_version}; formulas{" "}
+            {dataSource.formula_spec_version}
+          </dd>
         </div>
         <div>
           <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">

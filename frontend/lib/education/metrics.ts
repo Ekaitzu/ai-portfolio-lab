@@ -70,6 +70,23 @@ export const METRIC_EDUCATION: MetricEducation[] = [
     learnAnchor: "risk-metrics",
   },
   {
+    id: "drawdown_recovery",
+    title: "Drawdown recovery",
+    shortExplanation: "How long a decline took to reach its low and recover.",
+    measures:
+      "Peak date, trough date, recovery date when reached, and total underwater time from the time-weighted return path.",
+    interpretation:
+      "Longer underwater periods show that a simulated decline lasted longer before returning to its previous peak.",
+    whyItMatters:
+      "Depth and duration can feel very different; this separates how far the path fell from how long it stayed below the prior peak.",
+    limitation:
+      "It describes the tested historical path and does not predict future recovery timing.",
+    example:
+      "Peak 10,000 -> low 7,000 -> later back to 10,000 separates decline time from recovery time.",
+    relatedGlossaryKeys: ["drawdown", "underwater-period"],
+    learnAnchor: "risk-metrics",
+  },
+  {
     id: "sharpe_ratio",
     title: "Sharpe ratio",
     shortExplanation: "Return compared with overall volatility.",
@@ -251,5 +268,20 @@ export const METRIC_EDUCATION: MetricEducation[] = [
       "They are cash-flow assumptions, not investment performance.",
     relatedGlossaryKeys: ["return"],
     learnAnchor: "portfolio-basics",
+  },
+  {
+    id: "financial_engine_version",
+    title: "Financial-engine version",
+    shortExplanation: "The version of the documented calculation contract.",
+    measures:
+      "The accounting, formula, and price-policy versions used to produce the simulation output.",
+    interpretation:
+      "Matching versions mean the same documented calculation conventions were used.",
+    whyItMatters:
+      "It makes historical results easier to audit when application features change over time.",
+    limitation:
+      "A version label documents calculation meaning; it does not validate provider availability by itself.",
+    relatedGlossaryKeys: ["financial-engine-version", "adjusted-price"],
+    learnAnchor: "simulation-assumptions",
   },
 ];

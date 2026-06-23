@@ -9,6 +9,7 @@ export const DISPLAYED_METRIC_IDS = [
   "sortino_ratio",
   "calmar_ratio",
   "annual_returns",
+  "drawdown_recovery",
   "rolling_volatility",
   "rolling_correlation",
   "concentration",
@@ -16,6 +17,7 @@ export const DISPLAYED_METRIC_IDS = [
   "transaction_count",
   "total_contributions",
   "total_withdrawals",
+  "financial_engine_version",
 ] as const;
 
 export const SUPPORTED_STRATEGY_TYPES: StrategyType[] = [

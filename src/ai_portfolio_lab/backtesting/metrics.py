@@ -110,9 +110,10 @@ def _calculate_annualized_volatility(
 
 
 def _calculate_max_drawdown(cumulative: pd.Series) -> float:
-    running_peak = cumulative.cummax()
-    drawdown = cumulative / running_peak - 1.0
-    return float(drawdown.min())
+    values = np.concatenate(([1.0], cumulative.to_numpy(dtype=float)))
+    running_peak = np.maximum.accumulate(values)
+    drawdown = values / running_peak - 1.0
+    return float(np.min(drawdown))
 
 
 def _calculate_sharpe_ratio(

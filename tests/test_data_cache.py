@@ -52,7 +52,12 @@ def test_cache_save_with_metadata_round_trip_preserves_sidecar(tmp_path) -> None
         actual_end_date="2024-01-02",
         retrieved_at="2024-01-02T12:00:00Z",
         price_series_semantics="adjusted_close_real_market_observations",
-        adjustment_basis="adjusted_close_when_available_else_close",
+        price_policy_version="1.0",
+        price_field="Adj Close",
+        adjustment_basis="provider_adjusted_close",
+        distributions_adjusted=True,
+        splits_adjusted=True,
+        series_kind="provider_adjusted_market_price",
         validation_policy="real_market_data_v1",
         alignment_policy=None,
         series=[
@@ -96,6 +101,27 @@ def test_build_cache_key_is_symbol_order_independent() -> None:
     right = build_cache_key(("QQQ", "SPY"), "2024-01-01", "2024-02-01")
 
     assert left == right
+
+
+def test_build_cache_key_includes_price_policy() -> None:
+    adjusted = build_cache_key(
+        ("SPY",),
+        "2024-01-01",
+        "2024-02-01",
+        price_policy_version="1.0",
+        price_field="Adj Close",
+        adjustment_basis="provider_adjusted_close",
+    )
+    raw = build_cache_key(
+        ("SPY",),
+        "2024-01-01",
+        "2024-02-01",
+        price_policy_version="0.9",
+        price_field="Close",
+        adjustment_basis="raw_market_close",
+    )
+
+    assert adjusted != raw
 
 
 def test_resolve_cache_root_uses_environment_variable(

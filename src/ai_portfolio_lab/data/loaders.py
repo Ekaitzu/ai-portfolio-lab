@@ -10,6 +10,11 @@ from ai_portfolio_lab.data.cleaning import (
     clean_price_frame,
 )
 from ai_portfolio_lab.domain import DEFAULT_ASSETS as DEFAULT_ASSETS
+from ai_portfolio_lab.engine_metadata import YFINANCE_ADJUSTED_CLOSE_POLICY
+
+
+class AdjustedPriceUnavailableError(DataValidationError):
+    """Raised when the required provider-adjusted price field is unavailable."""
 
 
 def download_price_history(
@@ -103,17 +108,15 @@ def _extract_from_multi_index(
 ) -> pd.DataFrame:
     columns = downloaded.columns
     selected: pd.DataFrame | pd.Series
-    if "Adj Close" in columns.get_level_values(0):
-        selected = downloaded["Adj Close"]
-    elif "Close" in columns.get_level_values(0):
-        selected = downloaded["Close"]
-    elif "Adj Close" in columns.get_level_values(1):
-        selected = downloaded.xs("Adj Close", axis=1, level=1)
-    elif "Close" in columns.get_level_values(1):
-        selected = downloaded.xs("Close", axis=1, level=1)
+    field = YFINANCE_ADJUSTED_CLOSE_POLICY.price_field
+    if field in columns.get_level_values(0):
+        selected = downloaded[field]
+    elif field in columns.get_level_values(1):
+        selected = downloaded.xs(field, axis=1, level=1)
     else:
-        raise DataValidationError(
-            "Downloaded price history does not contain adjusted or close prices."
+        raise AdjustedPriceUnavailableError(
+            "Downloaded price history does not contain the required adjusted "
+            f"price field: {field}."
         )
 
     if isinstance(selected, pd.Series):
@@ -136,10 +139,10 @@ def _extract_from_single_index(
 
 
 def _select_price_field(columns: tuple[str, ...]) -> str:
-    if "Adj Close" in columns:
-        return "Adj Close"
-    if "Close" in columns:
-        return "Close"
-    raise DataValidationError(
-        "Downloaded price history does not contain adjusted or close prices."
+    field = YFINANCE_ADJUSTED_CLOSE_POLICY.price_field
+    if field in columns:
+        return field
+    raise AdjustedPriceUnavailableError(
+        "Downloaded price history does not contain the required adjusted "
+        f"price field: {field}."
     )

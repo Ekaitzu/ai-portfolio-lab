@@ -33,6 +33,10 @@
 - **1.6 Educational Profile-Based Portfolio Builder:** guided questionnaire,
   separate capacity/tolerance/liquidity/experience assessment, deterministic
   hard constraints, and explicit review before applying an illustrative model.
+- **1.7 Financial Engine Audit And Total-Return Integrity:** documented
+  calculation contract, explicit provider-adjusted price policy, cache
+  price-policy metadata, manual reference cases, and drawdown recovery
+  durations.
 - **Current data policy:** production analytics are real-market-data-only. The
   default `auto` mode uses verified cache or provider observations and fails
   with typed errors when complete real data is unavailable.

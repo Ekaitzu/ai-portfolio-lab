@@ -198,7 +198,14 @@ export type DataSourceMetadata = {
   effective_start_date: string | null;
   effective_end_date: string | null;
   price_series_semantics: string;
+  price_policy_version: string;
+  price_field: string;
   adjustment_basis: string;
+  distributions_adjusted: boolean;
+  splits_adjusted: boolean;
+  series_kind: string;
+  financial_engine_version: string;
+  formula_spec_version: string;
   validation_policy: string;
   alignment_policy: string | null;
   warnings: string[];
@@ -212,7 +219,12 @@ export type InstrumentMapping = {
   currency: string | null;
   series_type: string;
   price_series_semantics: string | null;
+  price_policy_version: string | null;
+  price_field: string | null;
   adjustment_basis: string | null;
+  distributions_adjusted: boolean | null;
+  splits_adjusted: boolean | null;
+  series_kind: string | null;
 };
 
 export type BacktestResponse = {
@@ -293,6 +305,13 @@ export type DrawdownPeriodResponse = {
   recovery: string | null;
   depth: number;
   duration_days: number;
+  decline_duration_days: number;
+  decline_duration_observations: number;
+  recovery_duration_days: number | null;
+  recovery_duration_observations: number | null;
+  total_underwater_days: number;
+  total_underwater_observations: number;
+  ongoing: boolean;
   recovered: boolean;
 };
 

@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -5,7 +6,9 @@ import pandas as pd
 import pytest
 from backend.api import services
 from backend.api.errors import (
+    AdjustedPriceUnavailableApiError,
     CacheCorruptError,
+    CacheMetadataMismatchError,
     CacheUnavailableError,
     ExternalDataError,
     InvalidExactSeriesError,
@@ -23,6 +26,7 @@ from ai_portfolio_lab.data.cache import (
     get_cache_metadata_path,
     save_price_frame,
 )
+from ai_portfolio_lab.data.loaders import AdjustedPriceUnavailableError
 from fixtures import make_test_price_frame
 
 
@@ -90,6 +94,12 @@ def test_data_service_auto_fetch_writes_and_reuses_verified_cache(
     assert (
         second.data_source.price_series_semantics == "portfolio_aligned_adjusted_close"
     )
+    assert second.data_source.price_policy_version == "1.0"
+    assert second.data_source.price_field == "Adj Close"
+    assert second.data_source.adjustment_basis == "provider_adjusted_close"
+    assert second.data_source.distributions_adjusted is True
+    assert second.data_source.splits_adjusted is True
+    assert second.data_source.series_kind == "provider_adjusted_market_price"
     assert second.data_source.effective_start_date == "2024-01-02"
     assert second.data_source.effective_end_date == "2024-01-31"
     assert second.data_source.validation_policy == "real_market_data_v1"
@@ -254,6 +264,25 @@ def test_cache_only_accepts_old_verified_cache_without_download(
     assert second.data_source.retrieved_at == first.data_source.retrieved_at
 
 
+def test_cache_only_rejects_incompatible_price_policy(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
+    _fake_download_counter(monkeypatch)
+    request = _request(data_mode="auto")
+    load_price_data_for_request(request)
+
+    key = build_cache_key(request.symbols, request.start_date, request.end_date)
+    metadata_path = get_cache_metadata_path(get_cache_dir("processed", tmp_path) / key)
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata["price_policy_version"] = "0.9"
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+    with pytest.raises(CacheMetadataMismatchError, match="price-policy"):
+        load_price_data_for_request(_request(data_mode="cache_only"))
+
+
 def test_cache_only_hit_is_symbol_order_independent(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -286,6 +315,33 @@ def test_cache_only_miss_raises_clear_error(
 
     with pytest.raises(CacheUnavailableError, match="No saved market data"):
         load_price_data_for_request(_request(data_mode="cache_only"))
+
+
+def test_adjusted_price_unavailable_maps_to_typed_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
+
+    def missing_adjusted_prices(
+        _symbols: list[str],
+        *,
+        start: object,
+        end: object,
+        interval: str,
+    ) -> pd.DataFrame:
+        _ = start, end, interval
+        raise AdjustedPriceUnavailableError("Adj Close missing.")
+
+    monkeypatch.setattr(
+        "backend.api.services.download_price_history",
+        missing_adjusted_prices,
+    )
+
+    with pytest.raises(AdjustedPriceUnavailableApiError) as exc_info:
+        load_price_data_for_request(_request(data_mode="auto"))
+
+    assert exc_info.value.code == "ADJUSTED_PRICE_UNAVAILABLE"
 
 
 def test_provider_failure_does_not_fall_back_to_synthetic_data(

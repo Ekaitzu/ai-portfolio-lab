@@ -20,6 +20,9 @@ class HealthResponse(ApiModel):
     name: str
     version: str
     status: str
+    financial_engine_version: str
+    formula_spec_version: str
+    price_policy_version: str
 
 
 class AssetInfoResponse(ApiModel):
@@ -137,7 +140,12 @@ class InstrumentMappingResponse(ApiModel):
     currency: str | None = None
     series_type: str
     price_series_semantics: str | None = None
+    price_policy_version: str | None = None
+    price_field: str | None = None
     adjustment_basis: str | None = None
+    distributions_adjusted: bool | None = None
+    splits_adjusted: bool | None = None
+    series_kind: str | None = None
 
 
 class DataSourceResponse(ApiModel):
@@ -160,7 +168,14 @@ class DataSourceResponse(ApiModel):
     effective_start_date: str | None
     effective_end_date: str | None
     price_series_semantics: str
+    price_policy_version: str
+    price_field: str
     adjustment_basis: str
+    distributions_adjusted: bool
+    splits_adjusted: bool
+    series_kind: str
+    financial_engine_version: str
+    formula_spec_version: str
     validation_policy: str
     alignment_policy: str | None
     warnings: list[str]

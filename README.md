@@ -3,10 +3,10 @@
 AI Portfolio Lab is an educational portfolio laboratory for historical
 simulation, risk review, and strategy comparison.
 
-Version 1.6 adds an educational guided portfolio builder that translates a
-questionnaire into an illustrative, editable model using the real-instrument
-catalog. It does not change financial calculations, strategy logic, risk
-formulas, add machine learning, provide recommendations, connect to brokers, or
+Version 1.7 documents the financial engine as an auditable calculation
+contract, makes provider-adjusted price policy explicit, exposes engine
+metadata in API provenance, and adds drawdown recovery duration analytics. It
+does not add machine learning, provide recommendations, connect to brokers, or
 automate trading.
 
 ## Primary Web App
@@ -73,6 +73,8 @@ Cache sidecars must prove exact instrument/listing identity, provider,
 currency, price-series semantics, adjustment basis, actual date coverage,
 observation counts, and validation policy. Older cache entries without that
 provenance are invalidated or bypassed and must be regenerated from the provider.
+Version 1.7 also requires price-policy metadata including selected provider
+field, policy version, distribution/split adjustment flags, and series kind.
 
 ## Guided Builder
 
@@ -99,6 +101,12 @@ benchmarks, or defensive strategy sleeves.
 Catalog metadata is educational and approximate. Search at your broker using
 the ISIN; availability, minimum investment, and fees vary by broker and country.
 See `docs/instrument_catalog_sources.md` for verification layers and limits.
+
+## Financial Engine Contract
+
+See `docs/financial_engine_audit.md` for the Version 1.7 audit findings and
+`docs/financial_engine_spec.md` for formulas, accounting order, price-basis
+policy, and drawdown recovery definitions.
 
 ## Setup
 

@@ -21,6 +21,13 @@ class DrawdownPeriodResponse(ApiModel):
     recovery: str | None
     depth: float
     duration_days: int
+    decline_duration_days: int
+    decline_duration_observations: int
+    recovery_duration_days: int | None
+    recovery_duration_observations: int | None
+    total_underwater_days: int
+    total_underwater_observations: int
+    ongoing: bool
     recovered: bool
 
 

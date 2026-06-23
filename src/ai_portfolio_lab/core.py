@@ -2,8 +2,10 @@
 
 from dataclasses import dataclass
 
+from ai_portfolio_lab.engine_metadata import APPLICATION_VERSION
+
 APP_NAME = "AI Portfolio Lab"
-APP_VERSION = "1.6.0"
+APP_VERSION = APPLICATION_VERSION
 
 
 @dataclass(frozen=True)

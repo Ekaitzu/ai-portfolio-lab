@@ -29,8 +29,10 @@ def test_download_price_history_uses_adjusted_close_for_single_symbol(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     dates = pd.DatetimeIndex(["2024-01-01", "2024-01-02"], name="date")
+    captured_download_kwargs: dict[str, object] = {}
 
-    def download(**_kwargs: object) -> pd.DataFrame:
+    def download(**kwargs: object) -> pd.DataFrame:
+        captured_download_kwargs.update(kwargs)
         return pd.DataFrame(
             {"Close": [90.0, 91.0], "Adj Close": [100.0, 101.0]},
             index=dates,
@@ -46,6 +48,8 @@ def test_download_price_history_uses_adjusted_close_for_single_symbol(
 
     expected = pd.DataFrame({"SPY": [100.0, 101.0]}, index=dates)
     pd.testing.assert_frame_equal(prices, expected)
+    assert captured_download_kwargs["auto_adjust"] is False
+    assert captured_download_kwargs["group_by"] == "column"
 
 
 def test_download_price_history_uses_adjusted_close_for_multi_symbol(
@@ -86,7 +90,7 @@ def test_download_price_history_uses_adjusted_close_for_multi_symbol(
     pd.testing.assert_frame_equal(prices, expected)
 
 
-def test_download_price_history_falls_back_to_close(
+def test_download_price_history_rejects_raw_close_without_adjusted_close(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     dates = pd.DatetimeIndex(["2024-01-01", "2024-01-02"], name="date")
@@ -100,10 +104,8 @@ def test_download_price_history_falls_back_to_close(
         SimpleNamespace(download=download),
     )
 
-    prices = download_price_history("SPY", "2024-01-01", "2024-01-03")
-
-    expected = pd.DataFrame({"SPY": [100.0, 101.0]}, index=dates)
-    pd.testing.assert_frame_equal(prices, expected)
+    with pytest.raises(DataValidationError, match="required adjusted price field"):
+        download_price_history("SPY", "2024-01-01", "2024-01-03")
 
 
 def test_download_price_history_rejects_missing_price_columns(
@@ -120,5 +122,5 @@ def test_download_price_history_rejects_missing_price_columns(
         SimpleNamespace(download=download),
     )
 
-    with pytest.raises(DataValidationError, match="adjusted or close prices"):
+    with pytest.raises(DataValidationError, match="required adjusted price field"):
         download_price_history("SPY", "2024-01-01", "2024-01-03")

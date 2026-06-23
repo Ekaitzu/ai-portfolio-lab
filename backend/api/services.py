@@ -27,7 +27,10 @@ from ai_portfolio_lab.data.cleaning import (
     DataValidationError,
     align_price_frame,
 )
-from ai_portfolio_lab.data.loaders import download_price_history
+from ai_portfolio_lab.data.loaders import (
+    AdjustedPriceUnavailableError,
+    download_price_history,
+)
 from ai_portfolio_lab.domain import (
     DEFAULT_ASSET_CATALOG,
     INSTRUMENT_BY_ID,
@@ -37,13 +40,21 @@ from ai_portfolio_lab.domain import (
     get_preferred_listing,
     resolve_instrument_for_simulation,
 )
+from ai_portfolio_lab.engine_metadata import (
+    FINANCIAL_ENGINE_VERSION,
+    FORMULA_SPEC_VERSION,
+    PRICE_POLICY_VERSION,
+    YFINANCE_ADJUSTED_CLOSE_POLICY,
+)
 from backend.api.errors import (
+    AdjustedPriceUnavailableApiError,
     CacheCorruptError,
     CacheMetadataMismatchError,
     CacheUnavailableError,
     EndCoverageUnavailableError,
     ExternalDataError,
     HistoricalCoverageError,
+    IncompatiblePriceBasisError,
     InstrumentHistoryUnavailableError,
     InsufficientObservationsError,
     InvalidAuxiliaryInstrumentError,
@@ -68,7 +79,10 @@ RECENT_CACHE_TTL = timedelta(hours=24)
 HISTORICAL_RANGE_GRACE = timedelta(days=7)
 RAW_PRICE_SERIES_SEMANTICS = "adjusted_close_real_market_observations"
 PROCESSED_PRICE_SERIES_SEMANTICS = "portfolio_aligned_adjusted_close"
-ADJUSTMENT_BASIS = "adjusted_close_when_available_else_close"
+PRICE_FIELD = YFINANCE_ADJUSTED_CLOSE_POLICY.price_field
+ADJUSTMENT_BASIS = YFINANCE_ADJUSTED_CLOSE_POLICY.adjustment_basis
+SERIES_KIND = YFINANCE_ADJUSTED_CLOSE_POLICY.series_kind
+PRICE_POLICY_DESCRIPTION = YFINANCE_ADJUSTED_CLOSE_POLICY.description
 VALIDATION_POLICY = "real_market_data_v1"
 ALIGNMENT_POLICY = "forward_fill_after_first_real_observation_on_union_dates"
 EXCHANGE_BOUNDARY_TOLERANCE = timedelta(days=7)
@@ -100,7 +114,14 @@ class DataSourceMetadata:
     effective_start_date: str | None
     effective_end_date: str | None
     price_series_semantics: str
+    price_policy_version: str
+    price_field: str
     adjustment_basis: str
+    distributions_adjusted: bool
+    splits_adjusted: bool
+    series_kind: str
+    financial_engine_version: str
+    formula_spec_version: str
     validation_policy: str
     alignment_policy: str | None
     warnings: list[str]
@@ -744,6 +765,12 @@ def _load_live_or_cached_prices(
         downloaded_prices = _trim_to_effective_range(downloaded_prices, coverage)
         processed_prices = align_price_frame(downloaded_prices)
         processed_prices = _require_symbols(processed_prices, symbols)
+    except AdjustedPriceUnavailableError as exc:
+        raise AdjustedPriceUnavailableApiError(
+            "The market-data provider response did not contain the required "
+            "provider-adjusted price field. The simulation was not run with raw "
+            "closing prices."
+        ) from exc
     except DataValidationError as exc:
         raise ProviderDataUnusableError(
             "Live market data from yfinance was incomplete or invalid for the "
@@ -1085,7 +1112,12 @@ def _cache_metadata_for_prices(
         actual_end_date=_frame_boundary(prices, "end"),
         retrieved_at=retrieved_at,
         price_series_semantics=price_series_semantics,
+        price_policy_version=PRICE_POLICY_VERSION,
+        price_field=PRICE_FIELD,
         adjustment_basis=ADJUSTMENT_BASIS,
+        distributions_adjusted=YFINANCE_ADJUSTED_CLOSE_POLICY.distributions_adjusted,
+        splits_adjusted=YFINANCE_ADJUSTED_CLOSE_POLICY.splits_adjusted,
+        series_kind=SERIES_KIND,
         validation_policy=VALIDATION_POLICY,
         alignment_policy=alignment_policy,
         series=_cache_series_metadata(observation_prices, symbols, identifiers),
@@ -1119,9 +1151,32 @@ def _validate_cache_metadata(
         raise CacheMetadataMismatchError(
             "Cache price-series semantics are unsupported."
         )
+    if metadata.price_policy_version != PRICE_POLICY_VERSION:
+        raise IncompatiblePriceBasisError(
+            "Cache price-policy version does not match this engine."
+        )
+    if metadata.price_field != PRICE_FIELD:
+        raise IncompatiblePriceBasisError(
+            "Cache price field does not match this engine."
+        )
     if metadata.adjustment_basis != ADJUSTMENT_BASIS:
-        raise CacheMetadataMismatchError(
+        raise IncompatiblePriceBasisError(
             "Cache adjustment basis does not match this policy."
+        )
+    if (
+        metadata.distributions_adjusted
+        != YFINANCE_ADJUSTED_CLOSE_POLICY.distributions_adjusted
+    ):
+        raise IncompatiblePriceBasisError(
+            "Cache distribution-adjustment metadata does not match this policy."
+        )
+    if metadata.splits_adjusted != YFINANCE_ADJUSTED_CLOSE_POLICY.splits_adjusted:
+        raise IncompatiblePriceBasisError(
+            "Cache split-adjustment metadata does not match this policy."
+        )
+    if metadata.series_kind != SERIES_KIND:
+        raise IncompatiblePriceBasisError(
+            "Cache series-kind metadata does not match this policy."
         )
     if metadata.validation_policy != VALIDATION_POLICY:
         raise CacheMetadataMismatchError(
@@ -1736,6 +1791,9 @@ def _cache_paths(
         end,
         interval=DATA_INTERVAL,
         provider=DATA_PROVIDER,
+        price_policy_version=PRICE_POLICY_VERSION,
+        price_field=PRICE_FIELD,
+        adjustment_basis=ADJUSTMENT_BASIS,
     )
     raw_path = get_cache_dir("raw", cache_root) / cache_key
     processed_path = get_cache_dir("processed", cache_root) / cache_key
@@ -1945,7 +2003,14 @@ def _metadata(
         effective_start_date=coverage.effective_start_date,
         effective_end_date=coverage.effective_end_date,
         price_series_semantics=cache_metadata.price_series_semantics,
+        price_policy_version=cache_metadata.price_policy_version,
+        price_field=cache_metadata.price_field,
         adjustment_basis=cache_metadata.adjustment_basis,
+        distributions_adjusted=cache_metadata.distributions_adjusted,
+        splits_adjusted=cache_metadata.splits_adjusted,
+        series_kind=cache_metadata.series_kind,
+        financial_engine_version=FINANCIAL_ENGINE_VERSION,
+        formula_spec_version=FORMULA_SPEC_VERSION,
         validation_policy=cache_metadata.validation_policy,
         alignment_policy=cache_metadata.alignment_policy,
         warnings=warnings,

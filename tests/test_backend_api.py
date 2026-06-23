@@ -7,6 +7,11 @@ from fastapi.testclient import TestClient
 from ai_portfolio_lab import APP_NAME, APP_VERSION
 from ai_portfolio_lab.data import DEFAULT_ASSETS
 from ai_portfolio_lab.data.cache import build_cache_key, get_cache_dir
+from ai_portfolio_lab.engine_metadata import (
+    FINANCIAL_ENGINE_VERSION,
+    FORMULA_SPEC_VERSION,
+    PRICE_POLICY_VERSION,
+)
 from fixtures import make_test_price_frame
 
 client = TestClient(app)
@@ -67,6 +72,9 @@ def test_health_endpoint_returns_status() -> None:
         "name": APP_NAME,
         "version": APP_VERSION,
         "status": "ok",
+        "financial_engine_version": FINANCIAL_ENGINE_VERSION,
+        "formula_spec_version": FORMULA_SPEC_VERSION,
+        "price_policy_version": PRICE_POLICY_VERSION,
     }
 
 
@@ -133,6 +141,15 @@ def test_backtest_endpoint_runs_auto_real_data_flow(
     assert payload["data_source"]["price_series_semantics"] == (
         "portfolio_aligned_adjusted_close"
     )
+    assert payload["data_source"]["price_policy_version"] == PRICE_POLICY_VERSION
+    assert payload["data_source"]["price_field"] == "Adj Close"
+    assert payload["data_source"]["adjustment_basis"] == "provider_adjusted_close"
+    assert payload["data_source"]["distributions_adjusted"] is True
+    assert payload["data_source"]["splits_adjusted"] is True
+    assert (
+        payload["data_source"]["financial_engine_version"] == FINANCIAL_ENGINE_VERSION
+    )
+    assert payload["data_source"]["formula_spec_version"] == FORMULA_SPEC_VERSION
     assert payload["data_source"]["effective_start_date"] == "2024-01-02"
     assert payload["data_source"]["effective_end_date"] == "2024-03-29"
     assert len(payload["portfolio_values"]) > 0

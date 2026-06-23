@@ -35,6 +35,8 @@ with clear assumptions and no recommendation language.
   illustrative portfolio model from the real-instrument catalog.
 - Read contextual explanations for displayed metrics, risk views, strategy
   rules, advanced settings, and glossary terms.
+- Inspect financial-engine, formula-spec, and price-policy versions in result
+  provenance.
 
 ## Out Of Scope
 
@@ -68,6 +70,14 @@ and experience separately, applies deterministic hard constraints, and generates
 an educational model that must be reviewed and confirmed before it changes the
 saved portfolio. The output is not advice, a suitability assessment, a forecast,
 or an optimized allocation.
+
+## Version 1.7
+
+Version 1.7 documents the financial-engine contract. It makes the
+provider-adjusted close policy explicit, rejects raw-close fallback, ties cache
+reuse to price-policy metadata, exposes engine versions in analytics
+provenance, and adds drawdown recovery and underwater duration fields. It does
+not add new financial products, strategies, forecasts, or advice.
 
 ## Current Data Policy
 

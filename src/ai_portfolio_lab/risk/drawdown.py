@@ -15,6 +15,13 @@ class DrawdownPeriod:
     recovery: pd.Timestamp | None
     depth: float
     duration_days: int
+    decline_duration_days: int
+    decline_duration_observations: int
+    recovery_duration_days: int | None
+    recovery_duration_observations: int | None
+    total_underwater_days: int
+    total_underwater_observations: int
+    ongoing: bool
     recovered: bool
 
 
@@ -45,6 +52,13 @@ def get_max_drawdown_period(returns: pd.Series) -> DrawdownPeriod:
             recovery=first_date,
             depth=0.0,
             duration_days=0,
+            decline_duration_days=0,
+            decline_duration_observations=0,
+            recovery_duration_days=0,
+            recovery_duration_observations=0,
+            total_underwater_days=0,
+            total_underwater_observations=0,
+            ongoing=False,
             recovered=True,
         )
     return min(periods, key=lambda period: period.depth)
@@ -67,6 +81,15 @@ def get_top_drawdown_periods(returns: pd.Series, top_n: int = 5) -> pd.DataFrame
                 "recovery": period.recovery,
                 "depth": period.depth,
                 "duration_days": period.duration_days,
+                "decline_duration_days": period.decline_duration_days,
+                "decline_duration_observations": (period.decline_duration_observations),
+                "recovery_duration_days": period.recovery_duration_days,
+                "recovery_duration_observations": (
+                    period.recovery_duration_observations
+                ),
+                "total_underwater_days": period.total_underwater_days,
+                "total_underwater_observations": (period.total_underwater_observations),
+                "ongoing": period.ongoing,
                 "recovered": period.recovered,
             }
             for period in periods
@@ -77,6 +100,13 @@ def get_top_drawdown_periods(returns: pd.Series, top_n: int = 5) -> pd.DataFrame
             "recovery",
             "depth",
             "duration_days",
+            "decline_duration_days",
+            "decline_duration_observations",
+            "recovery_duration_days",
+            "recovery_duration_observations",
+            "total_underwater_days",
+            "total_underwater_observations",
+            "ongoing",
             "recovered",
         ],
     )
@@ -129,6 +159,7 @@ def _find_drawdown_periods(returns: pd.Series) -> list[DrawdownPeriod]:
                 trough_index=trough_index,
                 recovery_index=None,
                 depth=trough_depth,
+                final_index=len(values) - 1,
             )
         )
 
@@ -142,17 +173,35 @@ def _build_period(
     trough_index: int,
     recovery_index: int | None,
     depth: float,
+    final_index: int | None = None,
 ) -> DrawdownPeriod:
     start = dates[peak_index - 1] if peak_index > 0 else dates[0]
     trough = dates[trough_index - 1]
     recovery = dates[recovery_index - 1] if recovery_index is not None else None
-    end = recovery if recovery is not None else trough
+    final_date = dates[-1 if final_index is None else final_index - 1]
+    underwater_end = recovery if recovery is not None else final_date
+    decline_duration_days = int((trough - start).days)
+    decline_duration_observations = max(trough_index - peak_index, 0)
+    recovery_duration_days = None if recovery is None else int((recovery - trough).days)
+    recovery_duration_observations = (
+        None if recovery_index is None else max(recovery_index - trough_index, 0)
+    )
+    total_underwater_days = int((underwater_end - start).days)
+    underwater_end_index = recovery_index if recovery_index is not None else len(dates)
+    total_underwater_observations = max(underwater_end_index - peak_index, 0)
     return DrawdownPeriod(
         start=start,
         trough=trough,
         recovery=recovery,
         depth=float(depth),
-        duration_days=int((end - start).days),
+        duration_days=total_underwater_days,
+        decline_duration_days=decline_duration_days,
+        decline_duration_observations=decline_duration_observations,
+        recovery_duration_days=recovery_duration_days,
+        recovery_duration_observations=recovery_duration_observations,
+        total_underwater_days=total_underwater_days,
+        total_underwater_observations=total_underwater_observations,
+        ongoing=recovery is None,
         recovered=recovery is not None,
     )
 

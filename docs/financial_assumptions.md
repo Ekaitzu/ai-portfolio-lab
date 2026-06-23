@@ -5,11 +5,17 @@ integration, or regulated financial advisory product.
 
 ## Data
 
-The data layer uses adjusted prices when available. API responses distinguish
-requested calendar dates from effective market-observation dates. A weekend or
-holiday request boundary may normalize to the first real observation on or after
-the requested start and the last real observation on or before the requested end.
-This is not treated as missing history.
+The data layer uses the Version 1.7 `provider_adjusted_close` policy for
+simulation-compatible provider series. The yfinance loader explicitly requests
+`auto_adjust=False` and extracts `Adj Close`; raw `Close` fallback is not used
+for analytics. Provider-adjusted prices are treated as adjusted market-price
+series, not as official total-return indexes.
+
+API responses distinguish requested calendar dates from effective
+market-observation dates. A weekend or holiday request boundary may normalize to
+the first real observation on or after the requested start and the last real
+observation on or before the requested end. This is not treated as missing
+history.
 
 Mixed ETF and crypto calendars are aligned by forward-filling over the union of
 observed dates only after each asset's first real observation and only until its
@@ -30,6 +36,10 @@ Risk views use time-weighted returns for drawdowns, worst periods, and rolling
 portfolio risk so cash flows do not distort the charts. Stress scenarios are
 deterministic educational shocks, not forecasts. Exposure metadata is approximate
 and educational.
+
+Drawdown recovery analytics distinguish decline duration, recovery duration,
+and total underwater duration. Unrecovered drawdowns end at the final available
+observation and do not invent a future recovery date.
 
 ## Strategies
 
@@ -67,3 +77,6 @@ Provider requests use bounded retries only for likely transient failures such as
 timeouts, connection problems, rate limits, or temporary upstream failures. There
 is no retry or fallback for invalid symbols, unsupported instruments, proxy
 series, empty responses, malformed responses, or coverage failures.
+
+See `financial_engine_audit.md` and `financial_engine_spec.md` for the audited
+accounting order, formulas, price-basis metadata, and engine-version policy.

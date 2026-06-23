@@ -205,11 +205,41 @@ function RiskResults({ result }: { result: RiskResponse }) {
         />
         <MetricCard
           label="Duration"
-          value={`${maxPeriod.duration_days} days`}
+          value={`${maxPeriod.total_underwater_days} days`}
           caption={maxPeriod.recovered ? "Recovered" : "Unrecovered"}
           info={<MetricInfo metricId="max_drawdown" compact />}
         />
       </div>
+
+      <SectionCard
+        title="Drawdown recovery"
+        description="Peak-to-trough, recovery, and total underwater time from the time-weighted performance path."
+      >
+        <MetricInfo metricId="drawdown_recovery" />
+        <div className="grid gap-3 text-sm text-slate-700 sm:grid-cols-2 lg:grid-cols-4">
+          <RecoveryItem label="Peak" value={maxPeriod.start} />
+          <RecoveryItem label="Trough" value={maxPeriod.trough} />
+          <RecoveryItem
+            label="Time to trough"
+            value={`${maxPeriod.decline_duration_days} days`}
+          />
+          <RecoveryItem
+            label="Recovery"
+            value={
+              maxPeriod.recovered && maxPeriod.recovery
+                ? `${maxPeriod.recovery_duration_days ?? 0} days`
+                : "Not recovered in range"
+            }
+          />
+        </div>
+        <p className="mt-3 text-sm leading-6 text-slate-600">
+          The portfolio fell {formatPercent(Math.abs(maxPeriod.depth))} from its
+          previous peak.{" "}
+          {maxPeriod.recovered && maxPeriod.recovery
+            ? `It recovered on ${maxPeriod.recovery} after ${maxPeriod.total_underwater_days} total days underwater.`
+            : "It had not recovered its previous peak by the end of the selected period."}
+        </p>
+      </SectionCard>
 
       <SectionCard
         title="Drawdown"
@@ -336,6 +366,17 @@ const drawdownColumns = [
     render: (row: DrawdownPeriodResponse) => `${row.duration_days} days`,
   },
 ];
+
+function RecoveryItem({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        {label}
+      </p>
+      <p className="mt-1 font-medium text-slate-950">{value}</p>
+    </div>
+  );
+}
 
 const periodColumns = [
   {

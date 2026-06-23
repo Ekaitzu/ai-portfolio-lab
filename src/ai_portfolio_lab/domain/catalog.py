@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
+from ai_portfolio_lab.engine_metadata import YFINANCE_ADJUSTED_CLOSE_POLICY
+
 VehicleType = Literal[
     "index_mutual_fund",
     "ucits_etf",
@@ -1880,7 +1882,7 @@ HISTORICAL_SERIES: tuple[HistoricalSeriesDefinition, ...] = tuple(
         available_for_simulation=instrument.available_for_portfolio,
         exact=instrument.available_for_portfolio,
         price_basis=(
-            "Adjusted close when available from provider"
+            YFINANCE_ADJUSTED_CLOSE_POLICY.adjustment_basis
             if instrument.available_for_portfolio
             else None
         ),

@@ -28,6 +28,17 @@ def test_max_drawdown_known_example() -> None:
     assert metrics.max_drawdown == pytest.approx(-0.20)
 
 
+def test_max_drawdown_uses_initial_baseline_for_first_loss() -> None:
+    returns = pd.Series(
+        [-0.10, 0.05],
+        index=pd.date_range("2024-01-01", periods=2, freq="D", name="date"),
+    )
+
+    metrics = calculate_portfolio_metrics(returns)
+
+    assert metrics.max_drawdown == pytest.approx(-0.10)
+
+
 def test_annualized_volatility_known_example() -> None:
     returns = pd.Series(
         [0.01, 0.03, -0.02],

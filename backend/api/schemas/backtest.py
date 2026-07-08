@@ -6,7 +6,13 @@ from typing import Self
 from pydantic import Field, field_validator, model_validator
 
 from ai_portfolio_lab.backtesting import RebalanceFrequency
-from backend.api.schemas.common import ApiModel, DataMode, DataSourceResponse
+from backend.api.schemas.common import (
+    ApiModel,
+    DataMode,
+    DataSourceResponse,
+    InflationMode,
+    ReportingCurrency,
+)
 
 
 class BacktestRequest(ApiModel):
@@ -25,6 +31,9 @@ class BacktestRequest(ApiModel):
     benchmark_symbol: str | None = None
     benchmark_instrument_id: str | None = None
     data_mode: DataMode = "auto"
+    reporting_currency: ReportingCurrency | None = None
+    inflation_mode: InflationMode = "none"
+    fixed_annual_inflation_rate: float | None = None
 
     @field_validator("symbols")
     @classmethod
@@ -99,6 +108,21 @@ class BacktestRequest(ApiModel):
         """Validate relationships between fields."""
         if self.start_date >= self.end_date:
             raise ValueError("start_date must be before end_date.")
+        if self.inflation_mode == "none":
+            if self.fixed_annual_inflation_rate is not None:
+                raise ValueError(
+                    "fixed_annual_inflation_rate must be omitted when inflation "
+                    "mode is none."
+                )
+        else:
+            if self.fixed_annual_inflation_rate is None:
+                raise ValueError(
+                    "fixed_annual_inflation_rate is required for fixed inflation."
+                )
+            if self.fixed_annual_inflation_rate <= -1.0:
+                raise ValueError("Fixed inflation rate must be greater than -100%.")
+            if self.fixed_annual_inflation_rate > 0.50:
+                raise ValueError("Fixed inflation rate must be no greater than 50%.")
         return self
 
 
@@ -146,6 +170,21 @@ class MetricsResponse(ApiModel):
     calmar_ratio: float
 
 
+class RealReturnResponse(ApiModel):
+    """Optional real purchasing-power outputs."""
+
+    real_final_account_value: float
+    nominal_final_account_value: float
+    nominal_cagr: float
+    real_cagr: float
+    purchasing_power_reference_date: str
+    fixed_annual_inflation_rate: float | None
+    inflation_index: list[TimeSeriesPoint]
+    nominal_performance_wealth_index: list[TimeSeriesPoint]
+    real_performance_wealth_index: list[TimeSeriesPoint]
+    real_account_values: list[TimeSeriesPoint]
+
+
 class BacktestResponse(ApiModel):
     """Backtest response serialized for the web frontend."""
 
@@ -159,3 +198,4 @@ class BacktestResponse(ApiModel):
     metrics: MetricsResponse
     annual_returns: list[AnnualReturnPoint]
     benchmark_values: list[TimeSeriesPoint] | None = None
+    real_returns: RealReturnResponse | None = None

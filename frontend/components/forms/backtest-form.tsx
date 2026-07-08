@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { MetricCard } from "@/components/cards/metric-card";
 import { PortfolioValueChart } from "@/components/charts/portfolio-value-chart";
+import { TimeSeriesLineChart } from "@/components/charts/time-series-line-chart";
 import { DataReadinessPanel } from "@/components/data/data-readiness-panel";
 import { DataSourcePanel } from "@/components/data/data-source-panel";
 import { MetricInfo } from "@/components/education/metric-info";
@@ -212,11 +213,13 @@ export function BacktestForm() {
 
 function BacktestResults({ result }: { result: BacktestResponse }) {
   const finalValue = result.portfolio_values.at(-1)?.value ?? 0;
+  const reportingCurrency = result.data_source.reporting_currency;
   const latestWeights = result.weights.at(-1);
   const latestWeightRows = latestWeights
     ? Object.entries(latestWeights.weights).map(([asset, weight]) => ({ asset, weight }))
     : [];
   const transactionRows = result.transactions.slice(-25).reverse();
+  const transactionColumns = makeTransactionColumns(reportingCurrency);
 
   return (
     <>
@@ -224,11 +227,22 @@ function BacktestResults({ result }: { result: BacktestResponse }) {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           label="Final value"
-          value={formatCurrency(finalValue)}
-          caption="Includes cash flows, market movement, and costs"
+          value={formatCurrency(finalValue, reportingCurrency)}
+          caption={`Nominal account value in ${reportingCurrency}`}
           tone="accent"
           info={<MetricInfo metricId="final_value" compact />}
         />
+        {result.real_returns ? (
+          <MetricCard
+            label="Real final value"
+            value={formatCurrency(
+              result.real_returns.real_final_account_value,
+              reportingCurrency,
+            )}
+            caption={`Start-date purchasing power: ${result.real_returns.purchasing_power_reference_date}`}
+            info={<MetricInfo metricId="real_return" compact />}
+          />
+        ) : null}
         <MetricCard
           label="CAGR"
           value={formatSignedPercent(result.metrics.cagr)}
@@ -283,8 +297,41 @@ function BacktestResults({ result }: { result: BacktestResponse }) {
         <PortfolioValueChart
           data={result.portfolio_values}
           benchmark={result.benchmark_values}
+          currency={reportingCurrency}
         />
       </SectionCard>
+
+      {result.real_returns ? (
+        <SectionCard
+          title="Performance wealth index"
+          description="Nominal and real time-weighted performance indexes. These exclude external cash flows from investment performance."
+        >
+          <TimeSeriesLineChart
+            series={[
+              {
+                name: "Nominal performance",
+                data: result.real_returns.nominal_performance_wealth_index,
+                color: "#0f766e",
+              },
+              {
+                name: "Real performance",
+                data: result.real_returns.real_performance_wealth_index,
+                color: "#7c3aed",
+              },
+            ]}
+            valueFormatter={(value) => value.toFixed(2)}
+          />
+          <p className="mt-3 text-xs leading-5 text-slate-500">
+            Real values use a fixed annual inflation assumption of{" "}
+            {result.real_returns.fixed_annual_inflation_rate === null
+              ? "0.00"
+              : (result.real_returns.fixed_annual_inflation_rate * 100).toFixed(2)}
+            % and reference purchasing power at{" "}
+            {result.real_returns.purchasing_power_reference_date}. Nominal account
+            values still include contributions and withdrawals.
+          </p>
+        </SectionCard>
+      ) : null}
 
       <section className="grid gap-4 xl:grid-cols-2">
         <SectionCard
@@ -345,7 +392,8 @@ const weightColumns = [
   },
 ];
 
-const transactionColumns = [
+function makeTransactionColumns(currency: string) {
+  return [
   {
     key: "date",
     header: "Date",
@@ -360,17 +408,18 @@ const transactionColumns = [
     key: "trade_value",
     header: "Trade value",
     align: "right" as const,
-    render: (row: TransactionPoint) => formatSignedCurrency(row.trade_value),
+    render: (row: TransactionPoint) => formatSignedCurrency(row.trade_value, currency),
   },
   {
     key: "cost",
     header: "Cost",
     align: "right" as const,
-    render: (row: TransactionPoint) => formatCurrency(row.cost),
+    render: (row: TransactionPoint) => formatCurrency(row.cost, currency),
   },
   {
     key: "reason",
     header: "Reason",
     render: (row: TransactionPoint) => row.reason,
   },
-];
+  ];
+}

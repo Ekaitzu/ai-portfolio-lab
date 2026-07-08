@@ -19,6 +19,12 @@ ReadinessStatus = Literal[
     "cache_only_miss",
     "cache_rejected",
 ]
+ReadinessRecordType = Literal[
+    "instrument_price",
+    "benchmark_price",
+    "defensive_price",
+    "fx_rate",
+]
 
 
 class DataReadinessRequest(BacktestRequest):
@@ -40,6 +46,7 @@ class DataReadinessRequest(BacktestRequest):
 class DataReadinessRecord(ApiModel):
     """Readiness status for one required exact market-data series."""
 
+    record_type: ReadinessRecordType = "instrument_price"
     instrument_id: str
     display_name: str
     provider: str | None
@@ -59,6 +66,13 @@ class DataReadinessRecord(ApiModel):
     currency: str | None
     series_type: str | None
     adjustment_basis: str
+    source_currency: str | None = None
+    reporting_currency: str | None = None
+    fx_pair_identity: str | None = None
+    quote_convention: str | None = None
+    conversion_method: str | None = None
+    inversion_applied: bool | None = None
+    max_staleness_calendar_days: int | None = None
     readiness_status: ReadinessStatus
     validation_message: str
     retryable: bool

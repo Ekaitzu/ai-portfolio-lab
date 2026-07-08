@@ -18,15 +18,18 @@ from ai_portfolio_lab.domain import (
     get_historical_series,
 )
 from ai_portfolio_lab.engine_metadata import (
+    CURRENCY_POLICY_VERSION,
     PRICE_POLICY_VERSION,
     YFINANCE_ADJUSTED_CLOSE_POLICY,
 )
+from ai_portfolio_lab.inflation import InflationAdjustment
 from ai_portfolio_lab.risk import DrawdownPeriod
 from ai_portfolio_lab.strategies import StrategyComparisonResult
 from backend.api.schemas.backtest import (
     AnnualReturnPoint,
     BacktestResponse,
     MetricsResponse,
+    RealReturnResponse,
     TimeSeriesPoint,
     TransactionPoint,
     WeightPoint,
@@ -34,10 +37,14 @@ from backend.api.schemas.backtest import (
 from backend.api.schemas.common import (
     DataMode,
     DataSourceResponse,
+    FxConversionResponse,
     HistoricalSeriesResponse,
+    InflationMode,
+    InflationProvenanceResponse,
     InstrumentInfoResponse,
     InstrumentListingResponse,
     InstrumentMappingResponse,
+    ReportingCurrency,
 )
 from backend.api.schemas.common import (
     ExposureResponse as CatalogExposureResponse,
@@ -45,6 +52,7 @@ from backend.api.schemas.common import (
 from backend.api.schemas.readiness import (
     DataReadinessRecord,
     DataReadinessResponse,
+    ReadinessRecordType,
     ReadinessStatus,
 )
 from backend.api.schemas.risk import (
@@ -69,6 +77,7 @@ def serialize_backtest_result(
     data_mode: DataMode,
     used_demo_data: bool,
     data_source: DataSourceMetadata,
+    inflation_adjustment: InflationAdjustment | None = None,
 ) -> BacktestResponse:
     """Serialize a backtest result into the public API response model."""
     return BacktestResponse(
@@ -93,6 +102,32 @@ def serialize_backtest_result(
             if result.benchmark_values is None
             else series_to_points(result.benchmark_values)
         ),
+        real_returns=(
+            None
+            if inflation_adjustment is None
+            else _real_returns_to_response(inflation_adjustment)
+        ),
+    )
+
+
+def _real_returns_to_response(adjustment: InflationAdjustment) -> RealReturnResponse:
+    return RealReturnResponse(
+        real_final_account_value=_finite_float(adjustment.real_final_account_value),
+        nominal_final_account_value=_finite_float(
+            adjustment.nominal_account_value.iloc[-1]
+        ),
+        nominal_cagr=_finite_float(adjustment.nominal_cagr),
+        real_cagr=_finite_float(adjustment.real_cagr),
+        purchasing_power_reference_date=adjustment.purchasing_power_reference_date,
+        fixed_annual_inflation_rate=adjustment.fixed_annual_inflation_rate,
+        inflation_index=series_to_points(adjustment.inflation_index),
+        nominal_performance_wealth_index=series_to_points(
+            adjustment.nominal_performance_wealth_index
+        ),
+        real_performance_wealth_index=series_to_points(
+            adjustment.real_performance_wealth_index
+        ),
+        real_account_values=series_to_points(adjustment.real_account_value),
     )
 
 
@@ -112,6 +147,37 @@ def data_source_to_response(data_source: DataSourceMetadata) -> DataSourceRespon
             instrument_mapping_to_response(mapping)
             for mapping in data_source.instrument_mappings
         ],
+        reporting_currency=cast(ReportingCurrency, data_source.reporting_currency),
+        native_currencies=data_source.native_currencies,
+        fx_conversions=[
+            FxConversionResponse(
+                source_currency=item.source_currency,
+                reporting_currency=item.reporting_currency,
+                provider=item.provider,
+                provider_symbol=item.provider_symbol,
+                numerator_currency=item.numerator_currency,
+                denominator_currency=item.denominator_currency,
+                quote_convention=item.quote_convention,
+                conversion_method=item.conversion_method,
+                inversion_applied=item.inversion_applied,
+                effective_start_date=item.effective_start_date,
+                effective_end_date=item.effective_end_date,
+                max_staleness_calendar_days=item.max_staleness_calendar_days,
+                currency_policy_version=item.currency_policy_version,
+            )
+            for item in data_source.fx_conversions
+        ],
+        currency_policy_version=CURRENCY_POLICY_VERSION,
+        inflation=InflationProvenanceResponse(
+            inflation_mode=cast(InflationMode, data_source.inflation.inflation_mode),
+            fixed_annual_inflation_rate=(
+                data_source.inflation.fixed_annual_inflation_rate
+            ),
+            inflation_policy_version=data_source.inflation.inflation_policy_version,
+            purchasing_power_reference_date=(
+                data_source.inflation.purchasing_power_reference_date
+            ),
+        ),
         requested_start_date=data_source.requested_start_date,
         requested_end_date=data_source.requested_end_date,
         actual_start_date=data_source.actual_start_date,
@@ -146,6 +212,7 @@ def readiness_to_response(result: ReadinessResult) -> DataReadinessResponse:
         warnings=result.warnings,
         records=[
             DataReadinessRecord(
+                record_type=cast(ReadinessRecordType, record.record_type),
                 instrument_id=record.instrument_id,
                 display_name=record.display_name,
                 provider=record.provider,
@@ -165,6 +232,13 @@ def readiness_to_response(result: ReadinessResult) -> DataReadinessResponse:
                 currency=record.currency,
                 series_type=record.series_type,
                 adjustment_basis=record.adjustment_basis,
+                source_currency=record.source_currency,
+                reporting_currency=record.reporting_currency,
+                fx_pair_identity=record.fx_pair_identity,
+                quote_convention=record.quote_convention,
+                conversion_method=record.conversion_method,
+                inversion_applied=record.inversion_applied,
+                max_staleness_calendar_days=record.max_staleness_calendar_days,
                 readiness_status=cast(ReadinessStatus, record.readiness_status),
                 validation_message=record.validation_message,
                 retryable=record.retryable,

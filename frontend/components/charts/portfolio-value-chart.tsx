@@ -7,9 +7,14 @@ import type { TimeSeriesPoint } from "@/lib/types";
 type PortfolioValueChartProps = {
   data: TimeSeriesPoint[];
   benchmark?: TimeSeriesPoint[] | null;
+  currency?: string;
 };
 
-export function PortfolioValueChart({ data, benchmark }: PortfolioValueChartProps) {
+export function PortfolioValueChart({
+  data,
+  benchmark,
+  currency = "USD",
+}: PortfolioValueChartProps) {
   return (
     <TimeSeriesLineChart
       series={[
@@ -17,7 +22,11 @@ export function PortfolioValueChart({ data, benchmark }: PortfolioValueChartProp
         ...(benchmark ? [{ name: "Benchmark", data: benchmark, color: "#2563eb" }] : []),
       ]}
       valueFormatter={(value) =>
-        `$${value.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+        new Intl.NumberFormat(undefined, {
+          style: "currency",
+          currency,
+          maximumFractionDigits: 0,
+        }).format(value)
       }
     />
   );

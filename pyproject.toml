@@ -1,6 +1,6 @@
 [project]
 name = "ai-portfolio-lab"
-version = "1.7.0"
+version = "1.8.0"
 description = "Educational portfolio analysis lab with a FastAPI and Next.js primary web app."
 readme = "README.md"
 requires-python = ">=3.11"

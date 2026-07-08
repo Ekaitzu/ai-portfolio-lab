@@ -37,6 +37,8 @@ with clear assumptions and no recommendation language.
   rules, advanced settings, and glossary terms.
 - Inspect financial-engine, formula-spec, and price-policy versions in result
   provenance.
+- Select a reporting currency for analytics and optionally view fixed-inflation
+  real purchasing-power outputs separately from nominal account values.
 
 ## Out Of Scope
 
@@ -78,6 +80,14 @@ provider-adjusted close policy explicit, rejects raw-close fallback, ties cache
 reuse to price-policy metadata, exposes engine versions in analytics
 provenance, and adds drawdown recovery and underwater duration fields. It does
 not add new financial products, strategies, forecasts, or advice.
+
+## Version 1.8
+
+Version 1.8 adds reporting-currency conversion before analytics and separate
+fixed-inflation real outputs. Same-currency nominal behavior remains compatible
+with Version 1.7. Foreign-currency backtests, risk analytics, and strategy
+signals may intentionally differ because FX movement is included in the
+reporting-currency price path before calculations.
 
 ## Current Data Policy
 

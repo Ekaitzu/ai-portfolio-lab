@@ -60,9 +60,45 @@ export function DataSourcePanel({ dataSource }: DataSourcePanelProps) {
         </div>
         <div>
           <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Reporting currency
+          </dt>
+          <dd>{dataSource.reporting_currency}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Retrieved
           </dt>
           <dd>{dataSource.retrieved_at}</dd>
+        </div>
+      </dl>
+      <dl className="mt-4 grid gap-3 text-slate-600 sm:grid-cols-2 xl:grid-cols-4">
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Currency policy
+          </dt>
+          <dd>{dataSource.currency_policy_version}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Inflation mode
+          </dt>
+          <dd>{dataSource.inflation.inflation_mode}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Inflation assumption
+          </dt>
+          <dd>
+            {dataSource.inflation.fixed_annual_inflation_rate === null
+              ? "None"
+              : `${(dataSource.inflation.fixed_annual_inflation_rate * 100).toFixed(2)}%`}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Purchasing-power reference
+          </dt>
+          <dd>{dataSource.inflation.purchasing_power_reference_date ?? "Nominal only"}</dd>
         </div>
       </dl>
       <dl className="mt-4 grid gap-3 text-slate-600 sm:grid-cols-2 xl:grid-cols-4">
@@ -141,6 +177,29 @@ export function DataSourcePanel({ dataSource }: DataSourcePanelProps) {
                 <span className="font-medium">{mapping.instrument_id}</span> uses{" "}
                 {mapping.provider} {mapping.provider_symbol} ({mapping.currency ?? "currency unavailable"},{" "}
                 {mapping.series_type})
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {dataSource.fx_conversions.length > 0 ? (
+        <div className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-3 text-slate-700">
+          <p className="font-medium text-slate-950">FX conversion policy</p>
+          <p className="mt-1 text-xs leading-5 text-slate-500">
+            Prices are converted before returns and strategy signals are calculated.
+            Daily market and FX closes may not be perfectly time-synchronized; this
+            is an end-of-day historical valuation convention.
+          </p>
+          <ul className="mt-2 space-y-1 text-xs">
+            {dataSource.fx_conversions.map((conversion) => (
+              <li
+                key={`${conversion.source_currency}-${conversion.reporting_currency}-${conversion.provider_symbol ?? "identity"}`}
+              >
+                {conversion.source_currency} to {conversion.reporting_currency}:{" "}
+                {conversion.conversion_method}
+                {conversion.provider_symbol
+                  ? ` via ${conversion.provider_symbol} (${conversion.quote_convention}, max staleness ${conversion.max_staleness_calendar_days} days)`
+                  : " conversion"}
               </li>
             ))}
           </ul>

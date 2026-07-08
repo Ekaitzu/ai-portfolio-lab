@@ -15,6 +15,7 @@ export const DISPLAYED_METRIC_IDS = [
   "concentration",
   "stress_test_impact",
   "transaction_count",
+  "real_return",
   "total_contributions",
   "total_withdrawals",
   "financial_engine_version",

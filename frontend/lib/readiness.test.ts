@@ -19,6 +19,7 @@ const response: DataReadinessResponse = {
   warnings: [],
   records: [
     {
+      record_type: "instrument_price",
       instrument_id: "etf.test",
       display_name: "Test ETF",
       provider: "yfinance",
@@ -38,6 +39,13 @@ const response: DataReadinessResponse = {
       currency: "EUR",
       series_type: "exact_market_price",
       adjustment_basis: "provider_adjusted_close",
+      source_currency: null,
+      reporting_currency: null,
+      fx_pair_identity: null,
+      quote_convention: null,
+      conversion_method: null,
+      inversion_applied: null,
+      max_staleness_calendar_days: null,
       readiness_status: "ready_cached",
       validation_message: "Ready.",
       retryable: false,

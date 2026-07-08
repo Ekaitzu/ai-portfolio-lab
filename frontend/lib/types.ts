@@ -1,6 +1,8 @@
 export type RebalanceFrequency = "none" | "monthly" | "quarterly" | "yearly";
 export type DataMode = "auto" | "live" | "cache_only";
 export type ActualDataSource = "live" | "cache";
+export type ReportingCurrency = "EUR" | "USD" | "GBP";
+export type InflationMode = "none" | "fixed_assumption";
 export type ApiErrorCode =
   | "BAD_REQUEST"
   | "CACHE_MISS"
@@ -23,6 +25,10 @@ export type ApiErrorCode =
   | "MIXED_IDENTIFIER_MODES"
   | "INVALID_INSTRUMENT_WEIGHTS"
   | "INVALID_AUXILIARY_INSTRUMENT"
+  | "UNSUPPORTED_CURRENCY_CONVERSION"
+  | "FX_RATE_UNAVAILABLE"
+  | "FX_COVERAGE_INSUFFICIENT"
+  | "FX_CURRENCY_MISMATCH"
   | "INCOMPLETE_QUESTIONNAIRE"
   | "INVALID_ANSWER_COMBINATION"
   | "NO_ELIGIBLE_INSTRUMENT_FOR_EXPOSURE"
@@ -144,6 +150,9 @@ export type BacktestRequest = {
   benchmark_symbol?: string | null;
   benchmark_instrument_id?: string | null;
   data_mode: DataMode;
+  reporting_currency?: ReportingCurrency | null;
+  inflation_mode: InflationMode;
+  fixed_annual_inflation_rate?: number | null;
 };
 
 export type TimeSeriesPoint = {
@@ -191,6 +200,11 @@ export type DataSourceMetadata = {
   requested_instrument_ids: string[];
   returned_instrument_ids: string[];
   instrument_mappings: InstrumentMapping[];
+  reporting_currency: ReportingCurrency;
+  native_currencies: Record<string, string>;
+  fx_conversions: FxConversionMetadata[];
+  currency_policy_version: string;
+  inflation: InflationProvenance;
   requested_start_date: string;
   requested_end_date: string;
   actual_start_date: string | null;
@@ -209,6 +223,29 @@ export type DataSourceMetadata = {
   validation_policy: string;
   alignment_policy: string | null;
   warnings: string[];
+};
+
+export type FxConversionMetadata = {
+  source_currency: string;
+  reporting_currency: string;
+  provider: string | null;
+  provider_symbol: string | null;
+  numerator_currency: string | null;
+  denominator_currency: string | null;
+  quote_convention: string | null;
+  conversion_method: string;
+  inversion_applied: boolean;
+  effective_start_date: string | null;
+  effective_end_date: string | null;
+  max_staleness_calendar_days: number;
+  currency_policy_version: string;
+};
+
+export type InflationProvenance = {
+  inflation_mode: InflationMode;
+  fixed_annual_inflation_rate: number | null;
+  inflation_policy_version: string;
+  purchasing_power_reference_date: string | null;
 };
 
 export type InstrumentMapping = {
@@ -238,6 +275,20 @@ export type BacktestResponse = {
   metrics: BacktestMetrics;
   annual_returns: AnnualReturnPoint[];
   benchmark_values: TimeSeriesPoint[] | null;
+  real_returns: RealReturnResponse | null;
+};
+
+export type RealReturnResponse = {
+  real_final_account_value: number;
+  nominal_final_account_value: number;
+  nominal_cagr: number;
+  real_cagr: number;
+  purchasing_power_reference_date: string;
+  fixed_annual_inflation_rate: number | null;
+  inflation_index: TimeSeriesPoint[];
+  nominal_performance_wealth_index: TimeSeriesPoint[];
+  real_performance_wealth_index: TimeSeriesPoint[];
+  real_account_values: TimeSeriesPoint[];
 };
 
 export type DataReadinessStatus =
@@ -257,6 +308,11 @@ export type DataReadinessRequest = BacktestRequest & {
 };
 
 export type DataReadinessRecord = {
+  record_type:
+    | "instrument_price"
+    | "benchmark_price"
+    | "defensive_price"
+    | "fx_rate";
   instrument_id: string;
   display_name: string;
   provider: string | null;
@@ -276,6 +332,13 @@ export type DataReadinessRecord = {
   currency: string | null;
   series_type: string | null;
   adjustment_basis: string;
+  source_currency: string | null;
+  reporting_currency: string | null;
+  fx_pair_identity: string | null;
+  quote_convention: string | null;
+  conversion_method: string | null;
+  inversion_applied: boolean | null;
+  max_staleness_calendar_days: number | null;
   readiness_status: DataReadinessStatus;
   validation_message: string;
   retryable: boolean;

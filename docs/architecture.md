@@ -57,6 +57,13 @@ Version 1.7 adds `engine_metadata.py` and formal financial-engine audit/spec
 documents. Analytics responses expose financial-engine, formula-spec, and
 price-policy versions through data-source provenance.
 
+Version 1.8 adds `currency/` and `inflation/` layers. Backend services load
+native provider-adjusted prices, validate catalog currencies, load verified FX
+pairs, convert all required series into the reporting currency, and only then
+call the existing backtest, risk, and strategy engines. Strategy signals use the
+same reporting-currency prices. Inflation outputs are calculated separately and
+do not alter nominal results.
+
 The application market-data cache defaults to `data/cache` and can be moved with
 `AI_PORTFOLIO_LAB_CACHE_DIR`. API responses expose data-source provenance but do
 not expose local filesystem paths. Cache CSV files have sidecar metadata with

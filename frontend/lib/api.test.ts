@@ -19,6 +19,9 @@ const request: BacktestRequest = {
   transaction_cost_rate: 0,
   benchmark_symbol: "SPY",
   data_mode: "cache_only",
+  reporting_currency: "USD",
+  inflation_mode: "none",
+  fixed_annual_inflation_rate: null,
 };
 
 describe("API client errors", () => {

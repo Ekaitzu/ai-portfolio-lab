@@ -25,7 +25,12 @@ import {
   getSimulationReadinessIssues,
   type PortfolioBuilderFilters,
 } from "@/lib/portfolio-builder";
-import type { DataMode, RebalanceFrequency } from "@/lib/types";
+import type {
+  DataMode,
+  InflationMode,
+  RebalanceFrequency,
+  ReportingCurrency,
+} from "@/lib/types";
 
 import type { PortfolioSettingsController } from "./use-portfolio-settings";
 
@@ -273,7 +278,21 @@ function SimulationAssumptions({
           items are optional and remain collapsed by default.
         </p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        <label className="space-y-1 text-sm text-slate-600">
+          Report results in
+          <select
+            className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+            value={settings.reportingCurrency}
+            onChange={(event) =>
+              settings.setReportingCurrency(event.target.value as ReportingCurrency)
+            }
+          >
+            <option value="EUR">EUR</option>
+            <option value="USD">USD</option>
+            <option value="GBP">GBP</option>
+          </select>
+        </label>
         <label className="space-y-1 text-sm text-slate-600">
           Start date
           <Input
@@ -387,6 +406,46 @@ function SimulationAssumptions({
           </div>
           <div className="space-y-1 text-sm text-slate-600">
             <label>
+              Inflation view
+              <select
+                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+                value={settings.inflationMode}
+                onChange={(event) =>
+                  settings.setInflationMode(event.target.value as InflationMode)
+                }
+              >
+                <option value="none">Nominal results</option>
+                <option value="fixed_assumption">Fixed inflation assumption</option>
+              </select>
+            </label>
+            <p className="text-xs leading-5 text-slate-500">
+              Real values are shown only as start-date purchasing-power views.
+            </p>
+          </div>
+          {settings.inflationMode === "fixed_assumption" ? (
+            <div className="space-y-1 text-sm text-slate-600">
+              <label>
+                Fixed annual inflation (%)
+                <Input
+                  type="number"
+                  min={-99}
+                  max={50}
+                  step={0.1}
+                  value={settings.fixedAnnualInflationRate * 100}
+                  onChange={(event) =>
+                    settings.setFixedAnnualInflationRate(
+                      readBoundedInflationRate(event.target.value),
+                    )
+                  }
+                />
+              </label>
+              <p className="text-xs leading-5 text-slate-500">
+                Scenario assumption only; historical CPI/HICP is not modeled in v1.8.
+              </p>
+            </div>
+          ) : null}
+          <div className="space-y-1 text-sm text-slate-600">
+            <label>
               Data source
               <select
                 className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
@@ -404,6 +463,11 @@ function SimulationAssumptions({
             <ParameterInfo parameterId="data_mode" />
           </div>
         </div>
+        <StatusBanner
+          title="Currency note"
+          tone="info"
+          description="A EUR trading currency does not eliminate underlying foreign-currency exposure. No currency-conversion fees, spreads, taxes, or broker costs are modeled."
+        />
       </details>
     </section>
   );
@@ -446,6 +510,14 @@ function DataModeNotice({
 function readNonNegative(rawValue: string): number {
   const value = Number(rawValue);
   return Number.isFinite(value) ? Math.max(0, value) : 0;
+}
+
+function readBoundedInflationRate(rawValue: string): number {
+  const value = Number(rawValue);
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.min(50, Math.max(-99, value)) / 100;
 }
 
 const dataModeDescriptions: Record<DataMode, string> = {

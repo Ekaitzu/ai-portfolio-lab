@@ -270,6 +270,24 @@ export const METRIC_EDUCATION: MetricEducation[] = [
     learnAnchor: "portfolio-basics",
   },
   {
+    id: "real_return",
+    title: "Real purchasing-power value",
+    shortExplanation:
+      "A nominal result deflated by the selected inflation assumption.",
+    measures:
+      "The simulated nominal account value or performance index expressed in start-date purchasing power.",
+    interpretation:
+      "If inflation is positive, the real value is lower than the nominal value because each currency unit buys less in the scenario.",
+    whyItMatters:
+      "It separates money growth from purchasing-power growth.",
+    limitation:
+      "Version 1.8 supports fixed inflation assumptions only; this is a scenario view, not an official CPI/HICP calculation.",
+    example:
+      "A 10% nominal gain with 5% inflation is about 1.10 / 1.05 - 1, not 10% minus 5%.",
+    relatedGlossaryKeys: ["real-return", "inflation", "purchasing-power"],
+    learnAnchor: "return-metrics",
+  },
+  {
     id: "financial_engine_version",
     title: "Financial-engine version",
     shortExplanation: "The version of the documented calculation contract.",

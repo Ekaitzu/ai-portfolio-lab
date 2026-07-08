@@ -8,8 +8,10 @@ from ai_portfolio_lab import APP_NAME, APP_VERSION
 from ai_portfolio_lab.data import DEFAULT_ASSETS
 from ai_portfolio_lab.data.cache import build_cache_key, get_cache_dir
 from ai_portfolio_lab.engine_metadata import (
+    CURRENCY_POLICY_VERSION,
     FINANCIAL_ENGINE_VERSION,
     FORMULA_SPEC_VERSION,
+    INFLATION_POLICY_VERSION,
     PRICE_POLICY_VERSION,
 )
 from fixtures import make_test_price_frame
@@ -75,6 +77,8 @@ def test_health_endpoint_returns_status() -> None:
         "financial_engine_version": FINANCIAL_ENGINE_VERSION,
         "formula_spec_version": FORMULA_SPEC_VERSION,
         "price_policy_version": PRICE_POLICY_VERSION,
+        "currency_policy_version": CURRENCY_POLICY_VERSION,
+        "inflation_policy_version": INFLATION_POLICY_VERSION,
     }
 
 

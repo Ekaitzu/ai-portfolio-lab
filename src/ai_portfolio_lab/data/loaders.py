@@ -45,6 +45,38 @@ def download_price_history(
     return clean_price_frame(price_frame)
 
 
+def download_fx_history(
+    provider_symbol: str,
+    start: object,
+    end: object,
+    interval: str = "1d",
+) -> pd.DataFrame:
+    """Download raw FX close rates from Yahoo Finance via yfinance."""
+    import yfinance as yf
+
+    symbol = provider_symbol.strip()
+    if not symbol:
+        raise DataValidationError("FX provider symbol cannot be blank.")
+
+    downloaded = yf.download(
+        tickers=[symbol],
+        start=start,
+        end=end,
+        interval=interval,
+        auto_adjust=False,
+        progress=False,
+        group_by="column",
+        threads=True,
+    )
+    if not isinstance(downloaded, pd.DataFrame):
+        raise DataValidationError("Downloaded FX history is not a DataFrame.")
+    if downloaded.empty:
+        raise DataValidationError("Downloaded FX history is empty.")
+
+    price_frame = _extract_close_price_frame(downloaded, symbol)
+    return clean_price_frame(price_frame)
+
+
 def load_price_history(
     symbols: str | Sequence[str] = DEFAULT_ASSETS,
     start: object = "2015-01-01",
@@ -146,3 +178,31 @@ def _select_price_field(columns: tuple[str, ...]) -> str:
         "Downloaded price history does not contain the required adjusted "
         f"price field: {field}."
     )
+
+
+def _extract_close_price_frame(downloaded: pd.DataFrame, symbol: str) -> pd.DataFrame:
+    field = "Close"
+    if isinstance(downloaded.columns, pd.MultiIndex):
+        columns = downloaded.columns
+        selected: pd.DataFrame | pd.Series
+        if field in columns.get_level_values(0):
+            selected = downloaded[field]
+        elif field in columns.get_level_values(1):
+            selected = downloaded.xs(field, axis=1, level=1)
+        else:
+            raise DataValidationError("Downloaded FX history lacks Close prices.")
+        if isinstance(selected, pd.DataFrame):
+            if symbol in selected:
+                selected = selected[symbol]
+            elif len(selected.columns) == 1:
+                selected = selected.iloc[:, 0]
+            else:
+                raise DataValidationError("Downloaded FX Close data is ambiguous.")
+        frame = selected.to_frame(name=symbol)
+    else:
+        if field not in downloaded.columns:
+            raise DataValidationError("Downloaded FX history lacks Close prices.")
+        frame = downloaded[[field]].rename(columns={field: symbol})
+    frame.index = downloaded.index
+    frame.index.name = "date"
+    return frame

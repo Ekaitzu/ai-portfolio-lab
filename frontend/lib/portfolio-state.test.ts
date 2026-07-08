@@ -10,6 +10,7 @@ import {
   createPersistedPortfolioConfig,
   LEGACY_SYMBOL_TO_INSTRUMENT_ID,
   migrateV1ToV2,
+  migrateV2ToV3,
   normalizeWeightsForConfig,
   parsePersistedPortfolioConfig,
   PORTFOLIO_SCHEMA_VERSION,
@@ -35,7 +36,7 @@ const supportedInstrumentIds = [
 ];
 
 describe("portfolio-state", () => {
-  it("parses valid persisted v2 state", () => {
+  it("parses valid persisted v3 state", () => {
     const config = {
       ...createDefaultPortfolioConfig(),
       selectedInstrumentIds: [
@@ -111,6 +112,18 @@ describe("portfolio-state", () => {
     expect(migrated.benchmarkInstrumentId).toBe("legacy.us_sp500.spy");
   });
 
+  it("migrates v2 directly to v3 currency defaults", () => {
+    const migrated = migrateV2ToV3({
+      schemaVersion: 2,
+      selectedInstrumentIds: ["etf.ishares.core_sp500.acc"],
+      weights: { "etf.ishares.core_sp500.acc": 100 },
+    });
+
+    expect(migrated.schemaVersion).toBe(3);
+    expect(migrated.reportingCurrency).toBe("EUR");
+    expect(migrated.inflationMode).toBe("none");
+  });
+
   it("migrates legacy demo data mode to auto real-data mode", () => {
     const result = parsePersistedPortfolioConfig(
       JSON.stringify({
@@ -160,10 +173,37 @@ describe("portfolio-state", () => {
     expect(result.config.initialCapital).toBe(25000);
   });
 
-  it("keeps the persisted schema version stable at v2", () => {
+  it("migrates v2 state to reporting-currency schema without resetting fields", () => {
+    const result = parsePersistedPortfolioConfig(
+      JSON.stringify({
+        schemaVersion: 2,
+        selectedInstrumentIds: ["etf.ishares.core_sp500.acc"],
+        weights: { "etf.ishares.core_sp500.acc": 100 },
+        startDate: "2021-01-01",
+        endDate: "2024-12-31",
+        initialCapital: 25000,
+        monthlyContribution: 375,
+        monthlyWithdrawal: 25,
+        transactionCostPercent: 0.15,
+        rebalanceFrequency: "monthly",
+        dataMode: "cache_only",
+      }),
+      supportedInstrumentIds,
+    );
+
+    expect(result.repaired).toBe(true);
+    expect(result.config.reportingCurrency).toBe("EUR");
+    expect(result.config.inflationMode).toBe("none");
+    expect(result.config.fixedAnnualInflationRate).toBe(0.02);
+    expect(result.config.initialCapital).toBe(25000);
+    expect(result.config.monthlyContribution).toBe(375);
+    expect(result.config.dataMode).toBe("cache_only");
+  });
+
+  it("keeps the persisted schema version stable at v3", () => {
     const persisted = createPersistedPortfolioConfig(createDefaultPortfolioConfig());
 
-    expect(PORTFOLIO_SCHEMA_VERSION).toBe(2);
+    expect(PORTFOLIO_SCHEMA_VERSION).toBe(3);
     expect(persisted.schemaVersion).toBe(PORTFOLIO_SCHEMA_VERSION);
   });
 
@@ -204,6 +244,9 @@ describe("portfolio-state", () => {
         rebalanceFrequency: "weekly",
         benchmarkInstrumentId: "etf.ishares.core_sp500.acc",
         dataMode: "paper",
+        reportingCurrency: "CAD",
+        inflationMode: "historical",
+        fixedAnnualInflationRate: 2,
       },
       supportedInstrumentIds,
     );
@@ -216,6 +259,9 @@ describe("portfolio-state", () => {
     expect(result.config.transactionCostPercent).toBe(0);
     expect(result.config.rebalanceFrequency).toBe("none");
     expect(result.config.dataMode).toBe("auto");
+    expect(result.config.reportingCurrency).toBe("EUR");
+    expect(result.config.inflationMode).toBe("none");
+    expect(result.config.fixedAnnualInflationRate).toBe(0.02);
   });
 
   it("removes unknown instruments and repairs weights to equal weight", () => {
@@ -276,6 +322,23 @@ describe("portfolio-state", () => {
     expect(request?.benchmark_instrument_id).toBe(
       "etf.vanguard.ftse_all_world.acc",
     );
+    expect(request?.reporting_currency).toBe("EUR");
+    expect(request?.inflation_mode).toBe("none");
+    expect(request?.fixed_annual_inflation_rate).toBeNull();
+  });
+
+  it("builds fixed-inflation requests from persisted state", () => {
+    const config = {
+      ...createDefaultPortfolioConfig(),
+      reportingCurrency: "GBP" as const,
+      inflationMode: "fixed_assumption" as const,
+      fixedAnnualInflationRate: 0.03,
+    };
+    const request = buildBacktestRequest(config).request;
+
+    expect(request?.reporting_currency).toBe("GBP");
+    expect(request?.inflation_mode).toBe("fixed_assumption");
+    expect(request?.fixed_annual_inflation_rate).toBe(0.03);
   });
 
   it("creates stable fingerprints and detects stale results", () => {
@@ -298,10 +361,12 @@ describe("portfolio-state", () => {
       },
     };
     const changedConfig = { ...config, monthlyContribution: 100 };
+    const changedCurrencyConfig = { ...config, reportingCurrency: "USD" as const };
 
     const fingerprint = createConfigFingerprint(config);
     expect(createConfigFingerprint(sameConfig)).toBe(fingerprint);
     expect(createConfigFingerprint(changedConfig)).not.toBe(fingerprint);
+    expect(createConfigFingerprint(changedCurrencyConfig)).not.toBe(fingerprint);
     expect(resultIsCurrent({ fingerprint, value: "ok" }, fingerprint)).toBe(true);
     expect(resultIsCurrent({ fingerprint, value: "ok" }, "new")).toBe(false);
   });

@@ -122,6 +122,34 @@ export const GLOSSARY: GlossaryEntry[] = [
     relatedKeys: ["currency"],
   },
   {
+    key: "reporting-currency",
+    term: "Reporting currency",
+    definition:
+      "The currency selected for displaying and calculating analytics results after any required FX conversion.",
+    relatedKeys: ["currency", "real-return"],
+  },
+  {
+    key: "real-return",
+    term: "Real return",
+    definition:
+      "A return or wealth index adjusted for an inflation assumption to express start-date purchasing power.",
+    relatedKeys: ["inflation", "purchasing-power", "return"],
+  },
+  {
+    key: "inflation",
+    term: "Inflation",
+    definition:
+      "A general rise in prices that reduces purchasing power. Version 1.8 supports fixed inflation scenarios, not official historical CPI/HICP series.",
+    relatedKeys: ["real-return", "purchasing-power"],
+  },
+  {
+    key: "purchasing-power",
+    term: "Purchasing power",
+    definition:
+      "The value of money after accounting for the selected inflation assumption.",
+    relatedKeys: ["inflation", "real-return"],
+  },
+  {
     key: "accumulating",
     term: "Accumulating share class",
     definition:

@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 DataMode = Literal["auto", "live", "cache_only"]
 ActualDataSource = Literal["live", "cache"]
+ReportingCurrency = Literal["EUR", "USD", "GBP"]
+InflationMode = Literal["none", "fixed_assumption"]
 
 
 class ApiModel(BaseModel):
@@ -23,6 +25,8 @@ class HealthResponse(ApiModel):
     financial_engine_version: str
     formula_spec_version: str
     price_policy_version: str
+    currency_policy_version: str
+    inflation_policy_version: str
 
 
 class AssetInfoResponse(ApiModel):
@@ -148,6 +152,33 @@ class InstrumentMappingResponse(ApiModel):
     series_kind: str | None = None
 
 
+class FxConversionResponse(ApiModel):
+    """FX conversion metadata used by analytics input data."""
+
+    source_currency: str
+    reporting_currency: str
+    provider: str | None
+    provider_symbol: str | None
+    numerator_currency: str | None
+    denominator_currency: str | None
+    quote_convention: str | None
+    conversion_method: str
+    inversion_applied: bool
+    effective_start_date: str | None
+    effective_end_date: str | None
+    max_staleness_calendar_days: int
+    currency_policy_version: str
+
+
+class InflationProvenanceResponse(ApiModel):
+    """Inflation policy metadata used by optional real outputs."""
+
+    inflation_mode: InflationMode
+    fixed_annual_inflation_rate: float | None
+    inflation_policy_version: str
+    purchasing_power_reference_date: str | None
+
+
 class DataSourceResponse(ApiModel):
     """Public metadata describing where analytics input data came from."""
 
@@ -161,6 +192,11 @@ class DataSourceResponse(ApiModel):
     requested_instrument_ids: list[str] = Field(default_factory=list)
     returned_instrument_ids: list[str] = Field(default_factory=list)
     instrument_mappings: list[InstrumentMappingResponse] = Field(default_factory=list)
+    reporting_currency: ReportingCurrency
+    native_currencies: dict[str, str] = Field(default_factory=dict)
+    fx_conversions: list[FxConversionResponse] = Field(default_factory=list)
+    currency_policy_version: str
+    inflation: InflationProvenanceResponse
     requested_start_date: str
     requested_end_date: str
     actual_start_date: str | None

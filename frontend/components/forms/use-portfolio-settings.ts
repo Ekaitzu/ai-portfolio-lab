@@ -15,7 +15,12 @@ import {
   weightsAreValid,
   type PortfolioConfig,
 } from "@/lib/portfolio-state";
-import type { DataMode, RebalanceFrequency } from "@/lib/types";
+import type {
+  DataMode,
+  InflationMode,
+  RebalanceFrequency,
+  ReportingCurrency,
+} from "@/lib/types";
 
 type WeightInputs = Record<string, number>;
 
@@ -74,6 +79,9 @@ export function usePortfolioSettings() {
     benchmarkInstrumentId: config.benchmarkInstrumentId,
     defensiveInstrumentId: config.defensiveInstrumentId,
     dataMode: config.dataMode,
+    reportingCurrency: config.reportingCurrency,
+    inflationMode: config.inflationMode,
+    fixedAnnualInflationRate: config.fixedAnnualInflationRate,
     settingsError: context.settingsError,
     restorationNotice: context.restorationNotice,
     isHydrated: context.hydrated,
@@ -101,6 +109,11 @@ export function usePortfolioSettings() {
     setDefensiveInstrumentId: (value: string) =>
       updateField("defensiveInstrumentId", value),
     setDataMode: (value: DataMode) => updateField("dataMode", value),
+    setReportingCurrency: (value: ReportingCurrency) =>
+      updateField("reportingCurrency", value),
+    setInflationMode: (value: InflationMode) => updateField("inflationMode", value),
+    setFixedAnnualInflationRate: (value: number) =>
+      updateField("fixedAnnualInflationRate", value),
     setSettingsError: () => undefined,
     addInstrument: (instrumentId: string) =>
       context.updateConfig((current) => addInstrumentToConfig(current, instrumentId)),

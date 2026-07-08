@@ -23,4 +23,5 @@ def run_backtest_endpoint(request: BacktestRequest) -> BacktestResponse:
         data_mode=request.data_mode,
         used_demo_data=context.used_demo_data,
         data_source=context.data_source,
+        inflation_adjustment=context.inflation_adjustment,
     )

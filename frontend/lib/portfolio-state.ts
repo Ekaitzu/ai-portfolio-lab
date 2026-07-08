@@ -2,11 +2,13 @@ import type {
   AssetInfo,
   BacktestRequest,
   DataMode,
+  InflationMode,
+  ReportingCurrency,
   RebalanceFrequency,
 } from "@/lib/types";
 
 export const PORTFOLIO_STORAGE_KEY = "ai-portfolio-lab:portfolio-config";
-export const PORTFOLIO_SCHEMA_VERSION = 2;
+export const PORTFOLIO_SCHEMA_VERSION = 3;
 
 export const LEGACY_SYMBOL_TO_INSTRUMENT_ID: Record<string, string> = {
   SPY: "legacy.us_sp500.spy",
@@ -38,6 +40,9 @@ export type PortfolioConfig = {
   benchmarkInstrumentId: string;
   dataMode: DataMode;
   defensiveInstrumentId: string;
+  reportingCurrency: ReportingCurrency;
+  inflationMode: InflationMode;
+  fixedAnnualInflationRate: number;
 };
 
 export type PersistedPortfolioConfig = PortfolioConfig & {
@@ -157,6 +162,9 @@ export function createDefaultPortfolioConfig(): PortfolioConfig {
     benchmarkInstrumentId: "None",
     dataMode: "auto",
     defensiveInstrumentId: "None",
+    reportingCurrency: "EUR",
+    inflationMode: "none",
+    fixedAnnualInflationRate: 0.02,
   };
 }
 
@@ -184,9 +192,16 @@ export function parsePersistedPortfolioConfig(
     }
     if (value.schemaVersion === 1) {
       return repairPortfolioConfig(
-        migrateV1ToV2(value),
+        migrateV2ToV3(migrateV1ToV2(value)),
         supportedInstrumentIds,
         "Saved portfolio settings were migrated to the instrument catalog.",
+      );
+    }
+    if (value.schemaVersion === 2) {
+      return repairPortfolioConfig(
+        migrateV2ToV3(value),
+        supportedInstrumentIds,
+        "Saved portfolio settings were updated with reporting-currency defaults.",
       );
     }
     if (value.schemaVersion !== PORTFOLIO_SCHEMA_VERSION) {
@@ -292,6 +307,15 @@ export function repairPortfolioConfig(
     benchmarkInstrumentId: finalBenchmark,
     dataMode: readDataMode(source.dataMode, defaults.dataMode),
     defensiveInstrumentId: finalDefensive,
+    reportingCurrency: readReportingCurrency(
+      source.reportingCurrency,
+      defaults.reportingCurrency,
+    ),
+    inflationMode: readInflationMode(source.inflationMode, defaults.inflationMode),
+    fixedAnnualInflationRate: readFixedInflationRate(
+      source.fixedAnnualInflationRate,
+      defaults.fixedAnnualInflationRate,
+    ),
   };
 
   repaired =
@@ -303,7 +327,10 @@ export function repairPortfolioConfig(
     config.monthlyWithdrawal !== source.monthlyWithdrawal ||
     config.transactionCostPercent !== source.transactionCostPercent ||
     config.rebalanceFrequency !== source.rebalanceFrequency ||
-    config.dataMode !== source.dataMode;
+    config.dataMode !== source.dataMode ||
+    config.reportingCurrency !== source.reportingCurrency ||
+    config.inflationMode !== source.inflationMode ||
+    config.fixedAnnualInflationRate !== source.fixedAnnualInflationRate;
 
   return {
     config,
@@ -351,6 +378,19 @@ export function migrateV1ToV2(value: Record<string, unknown>): Record<string, un
     weights,
     benchmarkInstrumentId,
     defensiveInstrumentId,
+  };
+}
+
+export function migrateV2ToV3(value: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...value,
+    schemaVersion: PORTFOLIO_SCHEMA_VERSION,
+    reportingCurrency: readReportingCurrency(value.reportingCurrency, "EUR"),
+    inflationMode: readInflationMode(value.inflationMode, "none"),
+    fixedAnnualInflationRate: readFixedInflationRate(
+      value.fixedAnnualInflationRate,
+      0.02,
+    ),
   };
 }
 
@@ -508,6 +548,12 @@ export function buildBacktestRequest(config: PortfolioConfig): BuildRequestResul
       benchmark_instrument_id:
         config.benchmarkInstrumentId === "None" ? null : config.benchmarkInstrumentId,
       data_mode: config.dataMode,
+      reporting_currency: config.reportingCurrency,
+      inflation_mode: config.inflationMode,
+      fixed_annual_inflation_rate:
+        config.inflationMode === "fixed_assumption"
+          ? config.fixedAnnualInflationRate
+          : null,
     },
     error: null,
   };
@@ -531,6 +577,9 @@ export function createConfigFingerprint(config: PortfolioConfig): string {
     benchmarkInstrumentId: config.benchmarkInstrumentId,
     dataMode: config.dataMode,
     defensiveInstrumentId: config.defensiveInstrumentId,
+    reportingCurrency: config.reportingCurrency,
+    inflationMode: config.inflationMode,
+    fixedAnnualInflationRate: roundForFingerprint(config.fixedAnnualInflationRate),
   };
   return JSON.stringify(normalized);
 }
@@ -643,6 +692,26 @@ function readDataMode(value: unknown, fallback: DataMode): DataMode {
     return "auto";
   }
   return value === "auto" || value === "live" || value === "cache_only"
+    ? value
+    : fallback;
+}
+
+function readReportingCurrency(
+  value: unknown,
+  fallback: ReportingCurrency,
+): ReportingCurrency {
+  return value === "EUR" || value === "USD" || value === "GBP" ? value : fallback;
+}
+
+function readInflationMode(value: unknown, fallback: InflationMode): InflationMode {
+  return value === "none" || value === "fixed_assumption" ? value : fallback;
+}
+
+function readFixedInflationRate(value: unknown, fallback: number): number {
+  return typeof value === "number" &&
+    Number.isFinite(value) &&
+    value > -1 &&
+    value <= 0.5
     ? value
     : fallback;
 }

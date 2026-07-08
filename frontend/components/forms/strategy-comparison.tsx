@@ -395,6 +395,9 @@ export function StrategyComparison() {
 
 function StrategyResults({ result }: { result: StrategyComparisonResponse }) {
   const firstRun = result.runs[0];
+  const reportingCurrency = result.data_source.reporting_currency;
+  const comparisonColumns = makeComparisonColumns(reportingCurrency);
+  const transactionColumns = makeTransactionColumns(reportingCurrency);
   return (
     <>
       <DataSourcePanel dataSource={result.data_source} />
@@ -407,7 +410,10 @@ function StrategyResults({ result }: { result: StrategyComparisonResponse }) {
         />
         <MetricCard
           label="Reference final value"
-          value={formatCurrency(firstRun.portfolio_values.at(-1)?.value ?? 0)}
+          value={formatCurrency(
+            firstRun.portfolio_values.at(-1)?.value ?? 0,
+            reportingCurrency,
+          )}
           caption={firstRun.name}
           info={<MetricInfo metricId="final_value" compact />}
         />
@@ -438,7 +444,7 @@ function StrategyResults({ result }: { result: StrategyComparisonResponse }) {
             name: run.name,
             data: run.portfolio_values,
           }))}
-          valueFormatter={formatCurrency}
+          valueFormatter={(value) => formatCurrency(value, reportingCurrency)}
         />
       </SectionCard>
 
@@ -486,7 +492,8 @@ function StrategyEmptyState() {
   );
 }
 
-const comparisonColumns = [
+function makeComparisonColumns(currency: string) {
+  return [
   {
     key: "strategy",
     header: "Approach",
@@ -496,7 +503,7 @@ const comparisonColumns = [
     key: "final_value",
     header: "Final value",
     align: "right" as const,
-    render: (row: StrategyComparisonRow) => formatCurrency(row.final_value),
+    render: (row: StrategyComparisonRow) => formatCurrency(row.final_value, currency),
   },
   {
     key: "total_return",
@@ -516,9 +523,11 @@ const comparisonColumns = [
     align: "right" as const,
     render: (row: StrategyComparisonRow) => row.sharpe_ratio.toFixed(2),
   },
-];
+  ];
+}
 
-const transactionColumns = [
+function makeTransactionColumns(currency: string) {
+  return [
   {
     key: "date",
     header: "Date",
@@ -533,17 +542,18 @@ const transactionColumns = [
     key: "trade_value",
     header: "Trade value",
     align: "right" as const,
-    render: (row: TransactionPoint) => formatCurrency(row.trade_value),
+    render: (row: TransactionPoint) => formatCurrency(row.trade_value, currency),
   },
   {
     key: "cost",
     header: "Cost",
     align: "right" as const,
-    render: (row: TransactionPoint) => formatCurrency(row.cost),
+    render: (row: TransactionPoint) => formatCurrency(row.cost, currency),
   },
   {
     key: "reason",
     header: "Reason",
     render: (row: TransactionPoint) => row.reason,
   },
-];
+  ];
+}

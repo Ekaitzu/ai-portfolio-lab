@@ -37,6 +37,9 @@
   calculation contract, explicit provider-adjusted price policy, cache
   price-policy metadata, manual reference cases, and drawdown recovery
   durations.
+- **1.8 Currency, Inflation And Real Returns:** reporting-currency conversion
+  before analytics, FX raw-close policy and staleness controls, and separate
+  fixed-inflation real account/performance outputs.
 - **Current data policy:** production analytics are real-market-data-only. The
   default `auto` mode uses verified cache or provider observations and fails
   with typed errors when complete real data is unavailable.

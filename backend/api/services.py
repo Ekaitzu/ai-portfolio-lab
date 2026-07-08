@@ -4,13 +4,24 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
 
 from ai_portfolio_lab.backtesting import BacktestConfig, BacktestResult, run_backtest
+from ai_portfolio_lab.currency import (
+    CURRENCY_POLICY_VERSION,
+    MAX_FX_STALENESS_CALENDAR_DAYS,
+    FxAlignment,
+    FxConversionPlan,
+    FxCoverageError,
+    FxPairDefinition,
+    UnsupportedCurrencyConversionError,
+    align_fx_rates,
+    resolve_fx_conversion,
+)
 from ai_portfolio_lab.data.cache import (
     CACHE_FORMAT_VERSION,
     CacheMetadata,
@@ -29,6 +40,7 @@ from ai_portfolio_lab.data.cleaning import (
 )
 from ai_portfolio_lab.data.loaders import (
     AdjustedPriceUnavailableError,
+    download_fx_history,
     download_price_history,
 )
 from ai_portfolio_lab.domain import (
@@ -43,16 +55,26 @@ from ai_portfolio_lab.domain import (
 from ai_portfolio_lab.engine_metadata import (
     FINANCIAL_ENGINE_VERSION,
     FORMULA_SPEC_VERSION,
+    INFLATION_POLICY_VERSION,
     PRICE_POLICY_VERSION,
     YFINANCE_ADJUSTED_CLOSE_POLICY,
+    YFINANCE_FX_CLOSE_POLICY,
+)
+from ai_portfolio_lab.inflation import (
+    InflationAdjustment,
+    calculate_fixed_inflation_adjustment,
 )
 from backend.api.errors import (
     AdjustedPriceUnavailableApiError,
+    ApiDomainError,
     CacheCorruptError,
     CacheMetadataMismatchError,
     CacheUnavailableError,
     EndCoverageUnavailableError,
     ExternalDataError,
+    FxCoverageInsufficientApiError,
+    FxCurrencyMismatchApiError,
+    FxRateUnavailableApiError,
     HistoricalCoverageError,
     IncompatiblePriceBasisError,
     InstrumentHistoryUnavailableError,
@@ -69,12 +91,15 @@ from backend.api.errors import (
     StartCoverageUnavailableError,
     UnknownInstrumentError,
     UnsupportedCalendarMappingError,
+    UnsupportedCurrencyConversionApiError,
 )
 from backend.api.schemas.backtest import BacktestRequest
 from backend.api.schemas.common import ActualDataSource, DataMode
 
 DATA_PROVIDER = "yfinance"
 DATA_INTERVAL = "1d"
+FX_PROVIDER = "yfinance"
+FX_INTERVAL = "1d"
 RECENT_CACHE_TTL = timedelta(hours=24)
 HISTORICAL_RANGE_GRACE = timedelta(days=7)
 RAW_PRICE_SERIES_SEMANTICS = "adjusted_close_real_market_observations"
@@ -83,6 +108,10 @@ PRICE_FIELD = YFINANCE_ADJUSTED_CLOSE_POLICY.price_field
 ADJUSTMENT_BASIS = YFINANCE_ADJUSTED_CLOSE_POLICY.adjustment_basis
 SERIES_KIND = YFINANCE_ADJUSTED_CLOSE_POLICY.series_kind
 PRICE_POLICY_DESCRIPTION = YFINANCE_ADJUSTED_CLOSE_POLICY.description
+FX_PRICE_SERIES_SEMANTICS = "raw_fx_close_real_market_observations"
+FX_PRICE_FIELD = YFINANCE_FX_CLOSE_POLICY.price_field
+FX_ADJUSTMENT_BASIS = YFINANCE_FX_CLOSE_POLICY.adjustment_basis
+FX_SERIES_KIND = YFINANCE_FX_CLOSE_POLICY.series_kind
 VALIDATION_POLICY = "real_market_data_v1"
 ALIGNMENT_POLICY = "forward_fill_after_first_real_observation_on_union_dates"
 EXCHANGE_BOUNDARY_TOLERANCE = timedelta(days=7)
@@ -128,6 +157,39 @@ class DataSourceMetadata:
     requested_instrument_ids: list[str]
     returned_instrument_ids: list[str]
     instrument_mappings: list[InstrumentResolution]
+    reporting_currency: str
+    native_currencies: dict[str, str]
+    fx_conversions: list[FxConversionMetadata]
+    inflation: InflationMetadata
+
+
+@dataclass(frozen=True)
+class FxConversionMetadata:
+    """Request-level FX conversion provenance."""
+
+    source_currency: str
+    reporting_currency: str
+    provider: str | None
+    provider_symbol: str | None
+    numerator_currency: str | None
+    denominator_currency: str | None
+    quote_convention: str | None
+    conversion_method: str
+    inversion_applied: bool
+    effective_start_date: str | None
+    effective_end_date: str | None
+    max_staleness_calendar_days: int
+    currency_policy_version: str
+
+
+@dataclass(frozen=True)
+class InflationMetadata:
+    """Inflation policy provenance for one analytics request."""
+
+    inflation_mode: str
+    fixed_annual_inflation_rate: float | None
+    inflation_policy_version: str
+    purchasing_power_reference_date: str | None
 
 
 @dataclass(frozen=True)
@@ -219,6 +281,14 @@ class ReadinessRecord:
     validation_message: str
     retryable: bool
     recovery_action: str | None
+    record_type: str = "instrument_price"
+    source_currency: str | None = None
+    reporting_currency: str | None = None
+    fx_pair_identity: str | None = None
+    quote_convention: str | None = None
+    conversion_method: str | None = None
+    inversion_applied: bool | None = None
+    max_staleness_calendar_days: int | None = None
 
 
 @dataclass(frozen=True)
@@ -245,12 +315,25 @@ class SimulationContext:
     result: BacktestResult
     used_demo_data: bool
     data_source: DataSourceMetadata
+    inflation_adjustment: InflationAdjustment
+
+
+@dataclass(frozen=True)
+class FxLoadResult:
+    """Loaded FX rates and provenance."""
+
+    rates: pd.Series
+    metadata: CacheMetadata
+    actual_source: ActualDataSource
+    cache_hit: bool
+    warnings: list[str]
 
 
 def load_price_data_for_request(request: BacktestRequest) -> PriceDataContext:
     """Load cleaned prices and provenance for an API request."""
     identifiers = resolve_request_identifiers(request)
-    return _load_live_or_cached_prices(request, identifiers)
+    native_context = _load_native_live_or_cached_prices(request, identifiers)
+    return _convert_context_to_reporting_currency(request, identifiers, native_context)
 
 
 def load_prices_for_request(request: BacktestRequest) -> pd.DataFrame:
@@ -277,12 +360,20 @@ def prepare_simulation(request: BacktestRequest) -> SimulationContext:
     price_context = load_price_data_for_request(request)
     config = build_backtest_config(request)
     result = run_backtest(price_context.prices, config)
+    inflation_adjustment = calculate_fixed_inflation_adjustment(
+        portfolio_values=result.portfolio_values,
+        returns=result.returns,
+        nominal_cagr=result.metrics.cagr,
+        inflation_mode=request.inflation_mode,
+        fixed_annual_inflation_rate=request.fixed_annual_inflation_rate,
+    )
     return SimulationContext(
         prices=price_context.prices,
         config=config,
         result=result,
         used_demo_data=False,
         data_source=price_context.data_source,
+        inflation_adjustment=inflation_adjustment,
     )
 
 
@@ -387,7 +478,7 @@ def check_data_readiness(request: object) -> ReadinessResult:
         )
 
     try:
-        context = _load_live_or_cached_prices(request, identifiers)
+        context = _load_native_live_or_cached_prices(request, identifiers)
     except CacheCorruptError as exc:
         return _readiness_from_error(
             request,
@@ -452,6 +543,12 @@ def _readiness_from_coverage(
 ) -> ReadinessResult:
     records = [
         ReadinessRecord(
+            record_type=(
+                "benchmark_price"
+                if identifiers.benchmark_id is not None
+                and series.requested_id == identifiers.benchmark_id
+                else "instrument_price"
+            ),
             instrument_id=series.requested_id,
             display_name=series.display_name,
             provider=series.provider,
@@ -478,10 +575,18 @@ def _readiness_from_coverage(
         )
         for series in coverage.series
     ]
-    _ = identifiers
+    fx_records, fx_ready, fx_warnings = _fx_readiness_records(
+        request,
+        identifiers,
+        coverage,
+        fetch_policy=str(getattr(request, "fetch_policy", "check_only")),
+    )
+    records.extend(fx_records)
+    warnings = [*warnings, *fx_warnings]
+    final_ready = ready and fx_ready
     return ReadinessResult(
-        ready=ready,
-        status="ready" if ready else status,
+        ready=final_ready,
+        status="ready" if final_ready else "fetch_required",
         requested_start_date=str(request.start_date),
         requested_end_date=str(request.end_date),
         effective_start_date=coverage.effective_start_date,
@@ -489,6 +594,222 @@ def _readiness_from_coverage(
         limiting_instrument_id=None,
         records=records,
         warnings=warnings,
+    )
+
+
+def _fx_readiness_records(
+    request: BacktestRequest,
+    identifiers: ResolvedIdentifiers,
+    coverage: CoverageReport,
+    *,
+    fetch_policy: str,
+) -> tuple[list[ReadinessRecord], bool, list[str]]:
+    reporting_currency = _resolve_reporting_currency(request, identifiers)
+    currencies = sorted(
+        {series.currency for series in coverage.series if series.currency}
+    )
+    records: list[ReadinessRecord] = []
+    warnings: list[str] = []
+    all_ready = True
+    valuation_dates = pd.date_range(
+        start=coverage.effective_start_date,
+        end=coverage.effective_end_date,
+        freq="D",
+    )
+    for currency in currencies:
+        try:
+            plan = resolve_fx_conversion(currency, reporting_currency)
+        except UnsupportedCurrencyConversionError as exc:
+            records.append(
+                _fx_readiness_error_record(
+                    source_currency=currency,
+                    reporting_currency=reporting_currency,
+                    status="invalid_series",
+                    message=str(exc),
+                    retryable=False,
+                    recovery_action="Choose another reporting currency.",
+                )
+            )
+            all_ready = False
+            continue
+        if plan.use == "identity":
+            continue
+        try:
+            if fetch_policy == "check_only":
+                result = _try_read_fx_for_readiness(request, plan, valuation_dates)
+                if result is None:
+                    records.append(
+                        _fx_readiness_error_record(
+                            source_currency=currency,
+                            reporting_currency=reporting_currency,
+                            status="fetch_required",
+                            message="FX data must be fetched before simulation.",
+                            retryable=request.data_mode != "cache_only",
+                            recovery_action="Fetch real market data.",
+                            plan=plan,
+                        )
+                    )
+                    all_ready = False
+                    continue
+            else:
+                result = _load_fx_for_plan(
+                    request,
+                    plan,
+                    valuation_dates=valuation_dates,
+                )
+            alignment = align_fx_rates(result.rates, valuation_dates, plan)
+            records.append(
+                _fx_readiness_success_record(
+                    plan,
+                    result,
+                    alignment,
+                    status="ready_cached" if result.cache_hit else "ready_fetched",
+                )
+            )
+            warnings.extend(result.warnings)
+        except (FxCoverageError, ApiDomainError) as exc:
+            records.append(
+                _fx_readiness_error_record(
+                    source_currency=currency,
+                    reporting_currency=reporting_currency,
+                    status="cache_only_miss"
+                    if request.data_mode == "cache_only"
+                    else "invalid_series",
+                    message=str(exc),
+                    retryable=getattr(exc, "retryable", False),
+                    recovery_action=getattr(exc, "recovery_action", None),
+                    plan=plan,
+                )
+            )
+            all_ready = False
+    return records, all_ready, warnings
+
+
+def _try_read_fx_for_readiness(
+    request: BacktestRequest,
+    plan: FxConversionPlan,
+    valuation_dates: pd.DatetimeIndex,
+) -> FxLoadResult | None:
+    if plan.pair is None:
+        return None
+    fx_start = pd.Timestamp(valuation_dates[0]) - pd.Timedelta(
+        days=MAX_FX_STALENESS_CALENDAR_DAYS
+    )
+    fx_end = pd.Timestamp(valuation_dates[-1])
+    path = _fx_cache_path(
+        plan.pair,
+        start=fx_start,
+        end=fx_end,
+        cache_root=resolve_cache_root(),
+    )
+    cached = _try_load_fx_cache(path, plan.pair, request, start=fx_start, end=fx_end)
+    if cached is None:
+        return None
+    if not _cache_is_usable_for_mode(
+        cached.metadata,
+        request,
+        warnings=[],
+        description="fx",
+    ):
+        return None
+    return FxLoadResult(
+        rates=cached.prices[plan.pair.provider_symbol],
+        metadata=cached.metadata,
+        actual_source="cache",
+        cache_hit=True,
+        warnings=[],
+    )
+
+
+def _fx_readiness_success_record(
+    plan: FxConversionPlan,
+    result: FxLoadResult,
+    alignment: FxAlignment,
+    *,
+    status: str,
+) -> ReadinessRecord:
+    pair = plan.pair
+    provider_symbol = None if pair is None else pair.provider_symbol
+    return ReadinessRecord(
+        record_type="fx_rate",
+        instrument_id=f"fx:{plan.source_currency}->{plan.reporting_currency}",
+        display_name=f"{plan.source_currency} to {plan.reporting_currency} FX",
+        provider=None if pair is None else pair.provider,
+        provider_symbol=provider_symbol,
+        listing_id=None,
+        cache_status="cache_hit" if result.cache_hit else "provider_fetch",
+        cache_freshness="valid" if result.cache_hit else "fresh",
+        requested_start_date=result.metadata.requested_start_date,
+        requested_end_date=result.metadata.requested_end_date,
+        available_start_date=result.metadata.actual_start_date,
+        available_end_date=result.metadata.actual_end_date,
+        effective_start_date=alignment.effective_start_date,
+        effective_end_date=alignment.effective_end_date,
+        earliest_observation=result.metadata.actual_start_date,
+        latest_observation=result.metadata.actual_end_date,
+        observation_count=result.metadata.series[0].observation_count,
+        currency=plan.reporting_currency,
+        series_type=FX_SERIES_KIND,
+        adjustment_basis=FX_ADJUSTMENT_BASIS,
+        readiness_status=status,
+        validation_message=(
+            "Ready - verified FX data supports the selected reporting currency."
+        ),
+        retryable=False,
+        recovery_action=None,
+        source_currency=plan.source_currency,
+        reporting_currency=plan.reporting_currency,
+        fx_pair_identity=provider_symbol,
+        quote_convention=None if pair is None else pair.quote_convention,
+        conversion_method=plan.use,
+        inversion_applied=plan.inversion_applied,
+        max_staleness_calendar_days=alignment.max_staleness_calendar_days,
+    )
+
+
+def _fx_readiness_error_record(
+    *,
+    source_currency: str,
+    reporting_currency: str,
+    status: str,
+    message: str,
+    retryable: bool,
+    recovery_action: str | None,
+    plan: FxConversionPlan | None = None,
+) -> ReadinessRecord:
+    pair = None if plan is None else plan.pair
+    return ReadinessRecord(
+        record_type="fx_rate",
+        instrument_id=f"fx:{source_currency}->{reporting_currency}",
+        display_name=f"{source_currency} to {reporting_currency} FX",
+        provider=None if pair is None else pair.provider,
+        provider_symbol=None if pair is None else pair.provider_symbol,
+        listing_id=None,
+        cache_status="not_ready",
+        cache_freshness="unknown",
+        requested_start_date="",
+        requested_end_date="",
+        available_start_date=None,
+        available_end_date=None,
+        effective_start_date=None,
+        effective_end_date=None,
+        earliest_observation=None,
+        latest_observation=None,
+        observation_count=0,
+        currency=reporting_currency,
+        series_type=FX_SERIES_KIND,
+        adjustment_basis=FX_ADJUSTMENT_BASIS,
+        readiness_status=status,
+        validation_message=message,
+        retryable=retryable,
+        recovery_action=recovery_action,
+        source_currency=source_currency,
+        reporting_currency=reporting_currency,
+        fx_pair_identity=None if pair is None else pair.provider_symbol,
+        quote_convention=None if pair is None else pair.quote_convention,
+        conversion_method=None if plan is None else plan.use,
+        inversion_applied=None if plan is None else plan.inversion_applied,
+        max_staleness_calendar_days=MAX_FX_STALENESS_CALENDAR_DAYS,
     )
 
 
@@ -654,7 +975,7 @@ def _resolve_readiness_identifiers(request: BacktestRequest) -> ResolvedIdentifi
     return identifiers
 
 
-def _load_live_or_cached_prices(
+def _load_native_live_or_cached_prices(
     request: BacktestRequest,
     identifiers: ResolvedIdentifiers,
 ) -> PriceDataContext:
@@ -862,6 +1183,495 @@ def _price_context_from_cache(
         ),
         coverage=coverage,
     )
+
+
+def _convert_context_to_reporting_currency(
+    request: BacktestRequest,
+    identifiers: ResolvedIdentifiers,
+    native_context: PriceDataContext,
+) -> PriceDataContext:
+    reporting_currency = _resolve_reporting_currency(request, identifiers)
+    native_currencies = _native_currencies_for_prices(native_context.prices)
+    converted = native_context.prices.astype(float).copy()
+    fx_metadata: list[FxConversionMetadata] = []
+    fx_warnings: list[str] = []
+    fx_cache_hits: list[bool] = []
+    fx_sources: list[ActualDataSource] = []
+    retrieved_values = [native_context.data_source.retrieved_at]
+
+    for source_currency in sorted(set(native_currencies.values())):
+        try:
+            plan = resolve_fx_conversion(source_currency, reporting_currency)
+        except UnsupportedCurrencyConversionError as exc:
+            raise UnsupportedCurrencyConversionApiError(str(exc)) from exc
+
+        if plan.use == "identity":
+            fx_metadata.append(
+                _fx_metadata_from_identity(
+                    plan,
+                    pd.DatetimeIndex(native_context.prices.index),
+                )
+            )
+            continue
+
+        load_result = _load_fx_for_plan(
+            request,
+            plan,
+            valuation_dates=pd.DatetimeIndex(native_context.prices.index),
+        )
+        fx_cache_hits.append(load_result.cache_hit)
+        fx_sources.append(load_result.actual_source)
+        retrieved_values.append(load_result.metadata.retrieved_at)
+        fx_warnings.extend(load_result.warnings)
+        try:
+            alignment = align_fx_rates(
+                load_result.rates,
+                pd.DatetimeIndex(native_context.prices.index),
+                plan,
+                max_staleness_days=MAX_FX_STALENESS_CALENDAR_DAYS,
+            )
+        except FxCoverageError as exc:
+            raise FxCoverageInsufficientApiError(
+                str(exc),
+                requested_start_date=str(request.start_date),
+                requested_end_date=str(request.end_date),
+                retryable=False,
+                recovery_action="Fetch real FX data or choose a compatible date range.",
+            ) from exc
+
+        for column, currency in native_currencies.items():
+            if currency == source_currency:
+                converted[column] = converted[column] * alignment.conversion_rates
+        fx_metadata.append(_fx_metadata_from_alignment(plan, alignment))
+
+    converted.index.name = "date"
+    data_source = replace(
+        native_context.data_source,
+        actual_source=(
+            "live"
+            if native_context.data_source.actual_source == "live"
+            or any(source == "live" for source in fx_sources)
+            else "cache"
+        ),
+        cache_hit=native_context.data_source.cache_hit and all(fx_cache_hits),
+        retrieved_at=max(retrieved_values),
+        returned_symbols=[str(column) for column in converted.columns],
+        returned_instrument_ids=(
+            [str(column) for column in converted.columns]
+            if identifiers.mode == "instrument"
+            else []
+        ),
+        reporting_currency=reporting_currency,
+        native_currencies=native_currencies,
+        fx_conversions=fx_metadata,
+        inflation=_inflation_metadata_for_request(
+            request,
+            native_context.coverage.effective_start_date,
+        ),
+        warnings=[*native_context.data_source.warnings, *fx_warnings],
+    )
+    return PriceDataContext(
+        prices=converted.astype(float),
+        data_source=data_source,
+        coverage=native_context.coverage,
+    )
+
+
+def _native_currencies_for_prices(prices: pd.DataFrame) -> dict[str, str]:
+    currencies: dict[str, str] = {}
+    for column in prices.columns:
+        key = str(column)
+        instrument_id = (
+            key if key in INSTRUMENT_BY_ID else LEGACY_SYMBOL_TO_INSTRUMENT_ID.get(key)
+        )
+        listing = (
+            None if instrument_id is None else get_preferred_listing(instrument_id)
+        )
+        currency = None if listing is None else listing.trading_currency
+        if currency is None:
+            raise FxCurrencyMismatchApiError(
+                f"Instrument {key} is missing verified trading-currency metadata.",
+                instrument_id=key,
+                retryable=False,
+                recovery_action=(
+                    "Remove the instrument until catalog metadata is corrected."
+                ),
+            )
+        currencies[key] = currency
+    return currencies
+
+
+def _resolve_reporting_currency(
+    request: BacktestRequest,
+    identifiers: ResolvedIdentifiers,
+) -> str:
+    if request.reporting_currency is not None:
+        return request.reporting_currency
+    return _default_reporting_currency(identifiers)
+
+
+def _default_reporting_currency(identifiers: ResolvedIdentifiers) -> str:
+    return "USD" if identifiers.mode == "legacy" else "EUR"
+
+
+def _inflation_metadata_for_request(
+    request: BacktestRequest,
+    reference_date: str | None,
+) -> InflationMetadata:
+    return InflationMetadata(
+        inflation_mode=request.inflation_mode,
+        fixed_annual_inflation_rate=request.fixed_annual_inflation_rate,
+        inflation_policy_version=INFLATION_POLICY_VERSION,
+        purchasing_power_reference_date=(
+            reference_date if request.inflation_mode == "fixed_assumption" else None
+        ),
+    )
+
+
+def _fx_metadata_from_identity(
+    plan: FxConversionPlan,
+    valuation_dates: pd.DatetimeIndex,
+) -> FxConversionMetadata:
+    return FxConversionMetadata(
+        source_currency=plan.source_currency,
+        reporting_currency=plan.reporting_currency,
+        provider=None,
+        provider_symbol=None,
+        numerator_currency=None,
+        denominator_currency=None,
+        quote_convention=None,
+        conversion_method="identity",
+        inversion_applied=False,
+        effective_start_date=None
+        if valuation_dates.empty
+        else f"{pd.Timestamp(valuation_dates[0]):%Y-%m-%d}",
+        effective_end_date=None
+        if valuation_dates.empty
+        else f"{pd.Timestamp(valuation_dates[-1]):%Y-%m-%d}",
+        max_staleness_calendar_days=0,
+        currency_policy_version=CURRENCY_POLICY_VERSION,
+    )
+
+
+def _fx_metadata_from_alignment(
+    plan: FxConversionPlan,
+    alignment: FxAlignment,
+) -> FxConversionMetadata:
+    if plan.pair is None:
+        return _fx_metadata_from_identity(
+            plan,
+            pd.DatetimeIndex(alignment.conversion_rates.index),
+        )
+    return FxConversionMetadata(
+        source_currency=plan.source_currency,
+        reporting_currency=plan.reporting_currency,
+        provider=plan.pair.provider,
+        provider_symbol=plan.pair.provider_symbol,
+        numerator_currency=plan.pair.numerator_currency,
+        denominator_currency=plan.pair.denominator_currency,
+        quote_convention=plan.pair.quote_convention,
+        conversion_method=plan.use,
+        inversion_applied=plan.inversion_applied,
+        effective_start_date=alignment.effective_start_date,
+        effective_end_date=alignment.effective_end_date,
+        max_staleness_calendar_days=alignment.max_staleness_calendar_days,
+        currency_policy_version=CURRENCY_POLICY_VERSION,
+    )
+
+
+def _load_fx_for_plan(
+    request: BacktestRequest,
+    plan: FxConversionPlan,
+    *,
+    valuation_dates: pd.DatetimeIndex,
+) -> FxLoadResult:
+    if plan.pair is None or plan.provider_symbol is None:
+        raise AssertionError("Identity FX plans should not load provider data.")
+
+    fx_start = pd.Timestamp(valuation_dates[0]) - pd.Timedelta(
+        days=MAX_FX_STALENESS_CALENDAR_DAYS
+    )
+    fx_end = pd.Timestamp(valuation_dates[-1])
+    cache_root = resolve_cache_root()
+    path = _fx_cache_path(plan.pair, start=fx_start, end=fx_end, cache_root=cache_root)
+    warnings: list[str] = []
+
+    cached = _try_load_fx_cache(path, plan.pair, request, start=fx_start, end=fx_end)
+    if cached is not None and _cache_is_usable_for_mode(
+        cached.metadata,
+        request,
+        warnings=warnings,
+        description="fx",
+    ):
+        return FxLoadResult(
+            rates=cached.prices[plan.provider_symbol],
+            metadata=cached.metadata,
+            actual_source="cache",
+            cache_hit=True,
+            warnings=warnings,
+        )
+
+    if request.data_mode == "cache_only":
+        raise CacheUnavailableError(
+            "No saved FX data is available for the requested currency conversion."
+        )
+
+    retrieved_at = _utc_now()
+    try:
+        rates = _download_fx_history_with_retries(
+            plan.provider_symbol,
+            start=f"{fx_start:%Y-%m-%d}",
+            end=_provider_end_date(fx_end),
+            interval=FX_INTERVAL,
+        )
+        rates = _trim_to_requested_range(
+            rates,
+            start=fx_start,
+            end=fx_end,
+        )
+        metadata = _fx_cache_metadata(
+            rates,
+            pair=plan.pair,
+            start=fx_start,
+            end=fx_end,
+            retrieved_at=retrieved_at,
+        )
+        _try_save_cache(rates, path, metadata, warnings)
+        return FxLoadResult(
+            rates=rates[plan.provider_symbol],
+            metadata=metadata,
+            actual_source="live",
+            cache_hit=False,
+            warnings=warnings,
+        )
+    except DataValidationError as exc:
+        raise FxRateUnavailableApiError(
+            "The FX provider response was empty, malformed, or unusable.",
+            retryable=True,
+            recovery_action="Retry real FX data later or use verified saved data.",
+        ) from exc
+    except ExternalDataError as exc:
+        raise FxRateUnavailableApiError(
+            "Live FX data could not be loaded from yfinance.",
+            retryable=True,
+            recovery_action="Retry real FX data later or use verified saved data.",
+        ) from exc
+
+
+def _try_load_fx_cache(
+    path: Path,
+    pair: FxPairDefinition,
+    request: BacktestRequest,
+    *,
+    start: object,
+    end: object,
+) -> CachedPriceFrame | None:
+    if not cache_exists(path):
+        return None
+    try:
+        metadata = load_cache_metadata(path)
+        _validate_fx_cache_metadata(metadata, pair=pair, start=start, end=end)
+        prices = _require_symbols(load_price_frame(path), [pair.provider_symbol])
+        _validate_cache_frame_matches_metadata(prices, metadata)
+        coverage = _fx_coverage_from_metadata(metadata, pair)
+        return CachedPriceFrame(prices=prices, metadata=metadata, coverage=coverage)
+    except Exception as exc:
+        if request.data_mode == "cache_only":
+            raise CacheCorruptError(
+                "Saved FX data is unreadable or incompatible."
+            ) from exc
+        return None
+
+
+def _download_fx_history_with_retries(
+    provider_symbol: str,
+    *,
+    start: object,
+    end: object,
+    interval: str,
+) -> pd.DataFrame:
+    last_error: Exception | None = None
+    for attempt in range(1, PROVIDER_MAX_ATTEMPTS + 1):
+        try:
+            logger.info(
+                "fx_provider_request",
+                extra={
+                    "provider": FX_PROVIDER,
+                    "symbol": provider_symbol,
+                    "start": str(start),
+                    "end": str(end),
+                    "attempt": attempt,
+                },
+            )
+            return download_fx_history(
+                provider_symbol,
+                start=start,
+                end=end,
+                interval=interval,
+            )
+        except DataValidationError:
+            raise
+        except Exception as exc:
+            last_error = exc
+            category = _provider_error_category(exc)
+            if (
+                not _provider_error_is_retryable(category)
+                or attempt == PROVIDER_MAX_ATTEMPTS
+            ):
+                _raise_provider_error(category, exc)
+            time.sleep(PROVIDER_BACKOFF_SECONDS * attempt)
+    if last_error is not None:
+        _raise_provider_error(_provider_error_category(last_error), last_error)
+    raise ExternalDataError("Live FX data could not be loaded from yfinance.")
+
+
+def _fx_cache_metadata(
+    prices: pd.DataFrame,
+    *,
+    pair: FxPairDefinition,
+    start: object,
+    end: object,
+    retrieved_at: str,
+) -> CacheMetadata:
+    return CacheMetadata(
+        format_version=CACHE_FORMAT_VERSION,
+        provider=pair.provider,
+        interval=FX_INTERVAL,
+        requested_symbols=[pair.provider_symbol],
+        requested_start_date=_date_key(start),
+        requested_end_date=_date_key(end),
+        actual_start_date=_frame_boundary(prices, "start"),
+        actual_end_date=_frame_boundary(prices, "end"),
+        retrieved_at=retrieved_at,
+        price_series_semantics=FX_PRICE_SERIES_SEMANTICS,
+        price_policy_version=PRICE_POLICY_VERSION,
+        price_field=FX_PRICE_FIELD,
+        adjustment_basis=FX_ADJUSTMENT_BASIS,
+        distributions_adjusted=False,
+        splits_adjusted=False,
+        series_kind=FX_SERIES_KIND,
+        validation_policy=VALIDATION_POLICY,
+        alignment_policy=None,
+        series=[
+            CacheSeriesMetadata(
+                requested_symbol=pair.provider_symbol,
+                provider_symbol=pair.provider_symbol,
+                instrument_id=None,
+                listing_id=None,
+                provider=pair.provider,
+                currency=pair.denominator_currency,
+                series_type=FX_SERIES_KIND,
+                actual_start_date=_frame_boundary(prices, "start"),
+                actual_end_date=_frame_boundary(prices, "end"),
+                observation_count=int(prices[pair.provider_symbol].dropna().shape[0]),
+            )
+        ],
+        currency_policy_version=CURRENCY_POLICY_VERSION,
+        numerator_currency=pair.numerator_currency,
+        denominator_currency=pair.denominator_currency,
+        quote_convention=pair.quote_convention,
+    )
+
+
+def _validate_fx_cache_metadata(
+    metadata: CacheMetadata,
+    *,
+    pair: FxPairDefinition,
+    start: object,
+    end: object,
+) -> None:
+    if metadata.provider != pair.provider:
+        raise CacheMetadataMismatchError("FX cache provider does not match.")
+    if metadata.interval != FX_INTERVAL:
+        raise CacheMetadataMismatchError("FX cache interval does not match.")
+    if metadata.requested_symbols != [pair.provider_symbol]:
+        raise CacheMetadataMismatchError("FX cache provider symbol does not match.")
+    if metadata.requested_start_date != _date_key(start):
+        raise CacheMetadataMismatchError("FX cache start date does not match.")
+    if metadata.requested_end_date != _date_key(end):
+        raise CacheMetadataMismatchError("FX cache end date does not match.")
+    if metadata.price_series_semantics != FX_PRICE_SERIES_SEMANTICS:
+        raise CacheMetadataMismatchError("FX cache semantics are unsupported.")
+    if metadata.price_field != FX_PRICE_FIELD:
+        raise CacheMetadataMismatchError("FX cache must use Close rates.")
+    if metadata.adjustment_basis != FX_ADJUSTMENT_BASIS:
+        raise CacheMetadataMismatchError("FX cache adjustment basis does not match.")
+    if metadata.series_kind != FX_SERIES_KIND:
+        raise CacheMetadataMismatchError("FX cache series kind does not match.")
+    if metadata.currency_policy_version != CURRENCY_POLICY_VERSION:
+        raise CacheMetadataMismatchError("FX cache currency policy does not match.")
+    if metadata.numerator_currency != pair.numerator_currency:
+        raise CacheMetadataMismatchError("FX cache numerator currency does not match.")
+    if metadata.denominator_currency != pair.denominator_currency:
+        raise CacheMetadataMismatchError(
+            "FX cache denominator currency does not match."
+        )
+    if metadata.quote_convention != pair.quote_convention:
+        raise CacheMetadataMismatchError("FX cache quote convention does not match.")
+    if metadata.actual_start_date is None or metadata.actual_end_date is None:
+        raise CacheMetadataMismatchError("FX cache is missing actual date boundaries.")
+    _parse_utc_timestamp(metadata.retrieved_at)
+
+
+def _fx_coverage_from_metadata(
+    metadata: CacheMetadata,
+    pair: FxPairDefinition,
+) -> CoverageReport:
+    if metadata.actual_start_date is None or metadata.actual_end_date is None:
+        raise CacheMetadataMismatchError("FX cache is missing actual date boundaries.")
+    series = [
+        SeriesCoverage(
+            requested_id=pair.provider_symbol,
+            provider_symbol=pair.provider_symbol,
+            display_name=f"{pair.numerator_currency}/{pair.denominator_currency} FX",
+            provider=pair.provider,
+            listing_id=None,
+            series_type=FX_SERIES_KIND,
+            currency=pair.denominator_currency,
+            adjustment_basis=FX_ADJUSTMENT_BASIS,
+            requested_start_date=metadata.requested_start_date,
+            requested_end_date=metadata.requested_end_date,
+            available_start_date=metadata.actual_start_date,
+            available_end_date=metadata.actual_end_date,
+            effective_start_date=metadata.actual_start_date,
+            effective_end_date=metadata.actual_end_date,
+            observation_count=metadata.series[0].observation_count,
+            boundary_tolerance_days=MAX_FX_STALENESS_CALENDAR_DAYS,
+            internal_gap_limit_days=MAX_FX_STALENESS_CALENDAR_DAYS,
+        )
+    ]
+    return CoverageReport(
+        effective_start_date=metadata.actual_start_date,
+        effective_end_date=metadata.actual_end_date,
+        series=series,
+    )
+
+
+def _fx_cache_path(
+    pair: FxPairDefinition,
+    *,
+    start: object,
+    end: object,
+    cache_root: Path,
+) -> Path:
+    key = build_cache_key(
+        [pair.provider_symbol],
+        _date_key(start),
+        _date_key(end),
+        interval=FX_INTERVAL,
+        provider=pair.provider,
+        price_policy_version=PRICE_POLICY_VERSION,
+        price_field=FX_PRICE_FIELD,
+        adjustment_basis=FX_ADJUSTMENT_BASIS,
+        series_kind=FX_SERIES_KIND,
+        currency_policy_version=CURRENCY_POLICY_VERSION,
+        extra_identity=(
+            pair.numerator_currency,
+            pair.denominator_currency,
+            pair.quote_convention,
+        ),
+    )
+    return get_cache_dir("fx", cache_root) / key
 
 
 def _try_load_cached_prices(
@@ -1666,6 +2476,10 @@ def _date_or_none(value: object | None) -> str | None:
     return timestamp.strftime("%Y-%m-%d")
 
 
+def _date_key(value: object) -> str:
+    return pd.Timestamp(str(value)).strftime("%Y-%m-%d")
+
+
 def _required_timestamp(value: str | None) -> pd.Timestamp:
     if value is None:
         raise NoCommonEffectiveRangeError(
@@ -1979,6 +2793,7 @@ def _metadata(
     coverage: CoverageReport,
     retrieved_at: str | None = None,
 ) -> DataSourceMetadata:
+    reporting_currency = _default_reporting_currency(identifiers)
     return DataSourceMetadata(
         requested_mode=requested_mode,
         actual_source=actual_source,
@@ -1996,6 +2811,15 @@ def _metadata(
             else []
         ),
         instrument_mappings=identifiers.instrument_mappings,
+        reporting_currency=reporting_currency,
+        native_currencies={},
+        fx_conversions=[],
+        inflation=InflationMetadata(
+            inflation_mode="none",
+            fixed_annual_inflation_rate=None,
+            inflation_policy_version=INFLATION_POLICY_VERSION,
+            purchasing_power_reference_date=None,
+        ),
         requested_start_date=str(start),
         requested_end_date=str(end),
         actual_start_date=cache_metadata.actual_start_date,

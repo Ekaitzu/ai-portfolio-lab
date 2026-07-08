@@ -5,11 +5,22 @@ integration, or regulated financial advisory product.
 
 ## Data
 
-The data layer uses the Version 1.7 `provider_adjusted_close` policy for
+The data layer uses the Version 1.8 `provider_adjusted_close` policy for
 simulation-compatible provider series. The yfinance loader explicitly requests
 `auto_adjust=False` and extracts `Adj Close`; raw `Close` fallback is not used
 for analytics. Provider-adjusted prices are treated as adjusted market-price
 series, not as official total-return indexes.
+
+Instrument prices are converted into the selected reporting currency before
+backtesting, risk analysis, strategy signals, benchmark comparisons, and
+defensive-asset logic. Capital, contributions, withdrawals, and transaction
+costs are interpreted as nominal amounts in the reporting currency.
+
+FX rates use verified provider-pair mappings and raw FX close observations. The
+conversion layer may use the same-date FX observation or the latest earlier FX
+observation within a four-calendar-day tolerance. It never uses future FX data,
+does not search arbitrary cross-rate paths, and does not model FX spreads,
+conversion fees, or intraday execution timing.
 
 API responses distinguish requested calendar dates from effective
 market-observation dates. A weekend or holiday request boundary may normalize to
@@ -47,6 +58,19 @@ Strategy signals use only prior observed data before each trade date. They are
 educational rules, not predictions, recommendations, or trading instructions.
 Volatility targeting does not use leverage, and inverse-volatility weighting is
 a simple rule rather than institutional optimization.
+
+In Version 1.8, strategy signals are calculated from reporting-currency prices.
+Same-currency nominal results are expected to remain compatible with Version
+1.7, while foreign-currency strategy paths may differ because FX movement is
+included before signal generation.
+
+## Inflation
+
+Inflation analysis is optional and limited to a fixed annual assumption. It
+creates separate real purchasing-power account values and performance wealth
+indexes. It does not change nominal account values, nominal time-weighted
+returns, transaction costs, contributions, withdrawals, or existing risk
+formulas.
 
 ## Web App
 

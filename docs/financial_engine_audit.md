@@ -1,12 +1,16 @@
 # Financial Engine Audit
 
-Version: 1.7.0
+Version: 1.8.0 compatibility note
 
-Financial engine version: 1.0.0
+Financial engine version: 1.1.0
 
-Formula spec version: 1.0
+Formula spec version: 1.1
 
 Price policy version: 1.0
+
+Currency policy version: 1.0
+
+Inflation policy version: 1.0
 
 ## Market-Data Inputs
 
@@ -157,3 +161,15 @@ Preserved:
   where they depend on the corrected max-drawdown input;
 - data-readiness coverage policy;
 - cache freshness policy.
+
+## Version 1.8 Compatibility Note
+
+Same-currency nominal backtests, risk analytics, and strategies preserve the
+Version 1.7 financial formulas and accounting behavior. Foreign-currency
+backtests, risk analytics, and strategy signals may intentionally differ because
+native prices are converted into the selected reporting currency before returns,
+signals, valuations, benchmark comparisons, and defensive-asset behavior.
+
+Inflation-enabled views never change nominal outputs. Real account value and
+real performance wealth index are separate purchasing-power outputs built from
+the nominal account value and nominal time-weighted performance wealth index.

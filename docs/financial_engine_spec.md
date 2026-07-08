@@ -1,12 +1,18 @@
 # Financial Engine Specification
 
-Version: 1.0
+Version: 1.1
 
-Application version: 1.7.0
+Application version: 1.8.0
 
-Financial engine version: 1.0.0
+Financial engine version: 1.1.0
+
+Formula spec version: 1.1
 
 Price policy version: 1.0
+
+Currency policy version: 1.0
+
+Inflation policy version: 1.0
 
 ## Price Basis
 
@@ -19,6 +25,59 @@ separately add cash dividends or distributions.
 
 Raw `Close` fallback is not allowed for simulation-compatible series under this
 policy.
+
+FX-rate series use a separate policy. The current provider pair mappings use
+raw `Close` with:
+
+```text
+series_kind = fx_rate
+adjustment_basis = raw_fx_close
+distributions_adjusted = false
+splits_adjusted = false
+```
+
+The instrument adjusted-price fallback rules do not apply to FX rates. Missing,
+malformed, non-positive, or unusable FX closes still fail validation.
+
+## Reporting Currency
+
+Analytics consume one price frame expressed in the selected reporting currency.
+The backend pipeline is:
+
+```text
+resolve instrument identities
+-> load native adjusted prices
+-> validate catalog/listing currencies
+-> resolve and load verified FX pairs
+-> align FX without lookahead
+-> convert prices to reporting currency
+-> call existing analytics engines
+```
+
+The canonical conversion rate is:
+
+```text
+FX_(source->reporting,t) = reporting currency units per one source unit
+converted_price_t = native_price_t * FX_(source->reporting,t)
+```
+
+Verified inverse pairs are inverted explicitly from catalogued orientation.
+There is no runtime inference from provider-symbol spelling and no multi-hop FX
+graph in Version 1.8.
+
+FX alignment never uses future observations. On each valuation date it uses the
+same-date FX observation when present, otherwise the latest earlier genuine FX
+observation. `MAX_FX_STALENESS_CALENDAR_DAYS` is 4. This is an end-of-day
+historical valuation convention; local market closes and FX closes may not be
+perfectly time-synchronized.
+
+Strategy signals and portfolio valuation are calculated from prices expressed in
+the selected reporting currency. This applies to momentum, trend following,
+volatility targeting, inverse-volatility allocation, benchmark comparisons, and
+defensive-asset behavior. Same-currency nominal strategy results remain
+compatible with Version 1.7; foreign-currency strategy signals and results may
+intentionally differ because FX movement is part of the reporting-currency
+price path.
 
 ## Asset Returns
 
@@ -185,3 +244,31 @@ Benchmark values are simulated as a separate 100 percent allocation to the
 selected benchmark asset using the same initial capital, cash-flow assumptions,
 and transaction-cost rate. They are normalized as account values, not as an
 independent benchmark index.
+
+## Inflation And Real Outputs
+
+Version 1.8 supports `none` and `fixed_assumption` inflation modes only. Fixed
+inflation uses:
+
+```text
+inflation_index_t = (1 + annual_rate) ** (days_since_effective_start / 365.25)
+```
+
+The inflation index is exactly `1.0` on the effective analysis start. Nominal
+outputs are unchanged when inflation is enabled.
+
+The real performance wealth index is:
+
+```text
+real_performance_wealth_index_t = nominal_performance_wealth_index_t / inflation_index_t
+```
+
+The real account value is:
+
+```text
+real_account_value_t = nominal_account_value_t / inflation_index_t
+```
+
+Real CAGR is calculated from the real performance wealth index, not from account
+value containing external cash flows. Version 1.8 does not add real volatility,
+real Sharpe, real Sortino, real Calmar, or real drawdown.

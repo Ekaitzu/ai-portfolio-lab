@@ -180,6 +180,32 @@ class InvalidAuxiliaryInstrumentError(ApiDomainError):
     code = "INVALID_AUXILIARY_INSTRUMENT"
 
 
+class UnsupportedCurrencyConversionApiError(ApiDomainError):
+    """Raised when no verified FX mapping supports a conversion."""
+
+    status_code = 422
+    code = "UNSUPPORTED_CURRENCY_CONVERSION"
+
+
+class FxRateUnavailableApiError(ExternalDataError):
+    """Raised when a required FX provider series cannot be fetched."""
+
+    status_code = 503
+    code = "FX_RATE_UNAVAILABLE"
+
+
+class FxCoverageInsufficientApiError(HistoricalCoverageError):
+    """Raised when FX observations do not cover valuation dates."""
+
+    code = "FX_COVERAGE_INSUFFICIENT"
+
+
+class FxCurrencyMismatchApiError(ProviderDataUnusableError):
+    """Raised when provider/catalog currency metadata conflicts."""
+
+    code = "FX_CURRENCY_MISMATCH"
+
+
 class IncompleteQuestionnaireError(ApiDomainError):
     """Raised when the portfolio-builder questionnaire is incomplete."""
 

@@ -14,7 +14,7 @@ import pandas as pd
 from ai_portfolio_lab.data.cleaning import clean_price_frame
 from ai_portfolio_lab.engine_metadata import YFINANCE_ADJUSTED_CLOSE_POLICY
 
-CacheKind = Literal["raw", "processed"]
+CacheKind = Literal["raw", "processed", "fx"]
 DEFAULT_CACHE_ROOT = Path("data") / "cache"
 CACHE_DIR_ENV_VAR = "AI_PORTFOLIO_LAB_CACHE_DIR"
 CACHE_FORMAT_VERSION = 3
@@ -59,6 +59,10 @@ class CacheMetadata:
     validation_policy: str
     alignment_policy: str | None
     series: list[CacheSeriesMetadata]
+    currency_policy_version: str | None = None
+    numerator_currency: str | None = None
+    denominator_currency: str | None = None
+    quote_convention: str | None = None
 
 
 def resolve_cache_root(root: Path | str | None = None) -> Path:
@@ -90,6 +94,9 @@ def build_cache_key(
     price_policy_version: str = YFINANCE_ADJUSTED_CLOSE_POLICY.version,
     price_field: str = YFINANCE_ADJUSTED_CLOSE_POLICY.price_field,
     adjustment_basis: str = YFINANCE_ADJUSTED_CLOSE_POLICY.adjustment_basis,
+    series_kind: str | None = None,
+    currency_policy_version: str | None = None,
+    extra_identity: Iterable[str] = (),
 ) -> str:
     """Build a stable CSV filename for a data request."""
     normalized_symbols = tuple(
@@ -105,6 +112,9 @@ def build_cache_key(
             price_policy_version,
             price_field,
             adjustment_basis,
+            series_kind or "",
+            currency_policy_version or "",
+            "|".join(str(item) for item in extra_identity),
         ]
     )
     digest = sha256(request.encode("utf-8")).hexdigest()[:12]
@@ -205,6 +215,10 @@ def load_cache_metadata(path: Path) -> CacheMetadata:
         validation_policy=_required_string(raw, "validation_policy"),
         alignment_policy=_optional_string(raw, "alignment_policy"),
         series=[_parse_series_metadata(item) for item in raw_series],
+        currency_policy_version=_optional_string(raw, "currency_policy_version"),
+        numerator_currency=_optional_string(raw, "numerator_currency"),
+        denominator_currency=_optional_string(raw, "denominator_currency"),
+        quote_convention=_optional_string(raw, "quote_convention"),
     )
     if metadata.format_version != CACHE_FORMAT_VERSION:
         raise ValueError("Cache metadata format version is not supported.")

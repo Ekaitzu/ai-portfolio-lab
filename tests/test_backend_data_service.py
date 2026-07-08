@@ -37,6 +37,7 @@ def _request(
     start_date: str = "2024-01-02",
     end_date: str = "2024-01-31",
     benchmark_symbol: str | None = "SPY",
+    reporting_currency: str | None = None,
 ) -> BacktestRequest:
     selected = symbols or ["SPY", "QQQ"]
     weights = {symbol: 1 / len(selected) for symbol in selected}
@@ -48,6 +49,7 @@ def _request(
         initial_capital=10_000,
         benchmark_symbol=benchmark_symbol,
         data_mode=data_mode,
+        reporting_currency=reporting_currency,
     )
 
 
@@ -72,6 +74,36 @@ def _fake_download_counter(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setattr(
         "backend.api.services.download_price_history",
         fake_download_price_history,
+    )
+    return calls
+
+
+def _fake_fx_download(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    rates: list[float] | None = None,
+) -> list[str]:
+    calls: list[str] = []
+
+    def fake_download_fx_history(
+        provider_symbol: str,
+        start: object,
+        end: object,
+        interval: str,
+    ) -> pd.DataFrame:
+        calls.append(provider_symbol)
+        assert interval == "1d"
+        dates = pd.date_range(start=start, end=end, name="date")
+        values = rates if rates is not None else [2.0 for _ in dates]
+        if len(values) != len(dates):
+            values = [
+                values[min(index, len(values) - 1)] for index, _ in enumerate(dates)
+            ]
+        return pd.DataFrame({provider_symbol: values}, index=dates)
+
+    monkeypatch.setattr(
+        "backend.api.services.download_fx_history",
+        fake_download_fx_history,
     )
     return calls
 
@@ -104,6 +136,79 @@ def test_data_service_auto_fetch_writes_and_reuses_verified_cache(
     assert second.data_source.effective_end_date == "2024-01-31"
     assert second.data_source.validation_policy == "real_market_data_v1"
     pd.testing.assert_frame_equal(first.prices, second.prices, check_freq=False)
+
+
+def test_usd_legacy_prices_are_converted_to_reporting_currency_before_returns(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
+
+    def fake_download_price_history(
+        symbols: list[str],
+        start: object,
+        end: object,
+        interval: str,
+    ) -> pd.DataFrame:
+        _ = start, end, interval
+        dates = pd.to_datetime(["2024-01-02", "2024-01-03"])
+        return pd.DataFrame({symbols[0]: [100.0, 110.0]}, index=dates)
+
+    monkeypatch.setattr(
+        "backend.api.services.download_price_history",
+        fake_download_price_history,
+    )
+    fx_calls = _fake_fx_download(monkeypatch, rates=[2.0, 2.0])
+
+    context = load_price_data_for_request(
+        _request(
+            symbols=["SPY"],
+            benchmark_symbol=None,
+            start_date="2024-01-02",
+            end_date="2024-01-03",
+            reporting_currency="EUR",
+        )
+    )
+
+    assert fx_calls == ["EURUSD=X"]
+    assert context.data_source.reporting_currency == "EUR"
+    assert context.data_source.native_currencies == {"SPY": "USD"}
+    assert context.data_source.fx_conversions[0].conversion_method == "inverse"
+    assert context.prices["SPY"].tolist() == [50.0, 55.0]
+
+
+def test_cache_only_fx_miss_fails_without_provider_contact(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AI_PORTFOLIO_LAB_CACHE_DIR", str(tmp_path))
+    _fake_download_counter(monkeypatch)
+    load_price_data_for_request(
+        _request(
+            data_mode="auto",
+            symbols=["SPY"],
+            benchmark_symbol=None,
+            reporting_currency="USD",
+        )
+    )
+
+    def unexpected_fx_download(*_args: object, **_kwargs: object) -> pd.DataFrame:
+        raise AssertionError("cache-only FX must not contact provider")
+
+    monkeypatch.setattr(
+        "backend.api.services.download_fx_history",
+        unexpected_fx_download,
+    )
+
+    with pytest.raises(CacheUnavailableError, match="FX"):
+        load_price_data_for_request(
+            _request(
+                data_mode="cache_only",
+                symbols=["SPY"],
+                benchmark_symbol=None,
+                reporting_currency="EUR",
+            )
+        )
 
 
 def test_weekend_requested_boundaries_normalize_to_market_observations(
